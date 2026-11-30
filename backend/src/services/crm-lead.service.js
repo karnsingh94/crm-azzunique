@@ -339,8 +339,115 @@ export const crmLeadService = {
 
   async remove(companyId, id) {
     const leadId = parseLeadId(id);
-    const result = await prisma.lead.deleteMany({ where: { id: leadId, companyId } });
-    if (result.count === 0) throw leadError('Lead not found for this company.', 404);
+    const existing = await prisma.lead.findFirst({ where: { id: leadId, companyId } });
+    if (!existing) throw leadError('Lead not found for this company.', 404);
+
+    await prisma.$transaction(async (tx) => {
+      const candidateNames = new Set(
+        [existing.company, existing.name].map((v) => v?.trim()).filter(Boolean)
+      );
+      const candidateEmails = new Set(
+        [existing.email].map((v) => v?.trim()).filter(Boolean)
+      );
+      const candidatePhones = new Set(
+        [existing.phone].map((v) => v?.trim()).filter(Boolean)
+      );
+
+      // Find ALL customers linked by convertedCustomerId, companyName, contactPerson, email, or phone
+      const customerOrClauses = [];
+      if (existing.convertedCustomerId) customerOrClauses.push({ id: existing.convertedCustomerId });
+      if (candidateNames.size > 0) {
+        customerOrClauses.push({ companyName: { in: Array.from(candidateNames) } });
+        customerOrClauses.push({ contactPerson: { in: Array.from(candidateNames) } });
+      }
+      if (candidateEmails.size > 0) customerOrClauses.push({ email: { in: Array.from(candidateEmails) } });
+      if (candidatePhones.size > 0) customerOrClauses.push({ phone: { in: Array.from(candidatePhones) } });
+
+      const matchedCustomers = customerOrClauses.length > 0
+        ? await tx.crmCustomer.findMany({ where: { companyId, OR: customerOrClauses } })
+        : [];
+
+      const customerIds = matchedCustomers.map((c) => c.id);
+      for (const c of matchedCustomers) {
+        if (c.companyName?.trim()) candidateNames.add(c.companyName.trim());
+        if (c.contactPerson?.trim()) candidateNames.add(c.contactPerson.trim());
+        if (c.email?.trim()) candidateEmails.add(c.email.trim());
+        if (c.phone?.trim()) candidatePhones.add(c.phone.trim());
+      }
+
+      const uniqueNames = Array.from(candidateNames);
+      const uniqueEmails = Array.from(candidateEmails);
+      const uniquePhones = Array.from(candidatePhones);
+
+      // 1. Delete Sales Invoices & Items first (Customer has onDelete: Restrict on SalesInvoice!)
+      if (customerIds.length > 0) {
+        const invoices = await tx.salesInvoice.findMany({
+          where: { companyId, customerId: { in: customerIds } },
+          select: { id: true },
+        });
+        const invoiceIds = invoices.map((inv) => inv.id);
+        if (invoiceIds.length > 0) {
+          await tx.salesInvoiceItem.deleteMany({ where: { companyId, invoiceId: { in: invoiceIds } } });
+          await tx.salesInvoice.deleteMany({ where: { companyId, id: { in: invoiceIds } } });
+        }
+
+        // Delete Customer Advances, Sales Orders, Proformas, and Quotations linked to this lead's customers/names
+        await tx.customerAdvance.deleteMany({ where: { companyId, customerId: { in: customerIds } } });
+      }
+
+      const salesOrClauses = [];
+      if (customerIds.length > 0) salesOrClauses.push({ customerId: { in: customerIds } });
+      if (uniqueNames.length > 0) salesOrClauses.push({ customer: { in: uniqueNames } });
+      if (salesOrClauses.length > 0) {
+        await tx.salesOrder.deleteMany({ where: { companyId, OR: salesOrClauses } });
+        await tx.salesProforma.deleteMany({ where: { companyId, OR: salesOrClauses } });
+        await tx.salesQuotation.deleteMany({ where: { companyId, OR: salesOrClauses } });
+      }
+
+      // 2. Delete ALL linked Contacts (by customerId, companyName, name, email, or phone)
+      const contactOrClauses = [];
+      if (customerIds.length > 0) contactOrClauses.push({ customerId: { in: customerIds } });
+      if (uniqueNames.length > 0) {
+        contactOrClauses.push({ companyName: { in: uniqueNames } });
+        contactOrClauses.push({ name: { in: uniqueNames } });
+      }
+      if (uniqueEmails.length > 0) contactOrClauses.push({ email: { in: uniqueEmails } });
+      if (uniquePhones.length > 0) contactOrClauses.push({ phone: { in: uniquePhones } });
+      if (contactOrClauses.length > 0) {
+        await tx.crmContact.deleteMany({ where: { companyId, OR: contactOrClauses } });
+      }
+
+      // 3. Delete ALL linked Communications
+      const commOrClauses = [{ leadId }];
+      if (customerIds.length > 0) commOrClauses.push({ customerId: { in: customerIds } });
+      await tx.crmCommunication.deleteMany({ where: { companyId, OR: commOrClauses } });
+
+      // 4. Delete ALL linked Opportunities
+      if (uniqueNames.length > 0) {
+        await tx.crmOpportunity.deleteMany({
+          where: {
+            companyId,
+            OR: [
+              { companyName: { in: uniqueNames } },
+              ...uniqueNames.map((n) => ({ title: { startsWith: `${n} - ` } })),
+            ],
+          },
+        });
+      }
+
+      // 5. Delete Work Items & Notifications linked to this lead/customers
+      const entityIds = [leadId, ...customerIds];
+      await tx.serviceWorkItem.deleteMany({ where: { companyId, entityId: { in: entityIds } } });
+      await tx.notification.deleteMany({ where: { companyId, entityId: { in: entityIds } } });
+
+      // 6. Delete ALL matched Customers
+      if (customerIds.length > 0) {
+        await tx.crmCustomer.deleteMany({ where: { id: { in: customerIds }, companyId } });
+      }
+
+      // 7. Finally delete the Lead itself
+      await tx.lead.deleteMany({ where: { id: leadId, companyId } });
+    });
   },
 
   async convert(companyId, id, data, currentUser = {}) {
@@ -352,6 +459,11 @@ export const crmLeadService = {
       throw leadError(`This lead is already finalized as ${existing.status} and cannot be modified.`, 400);
     }
 
+    const markAsWon = Boolean(data?.markAsWon);
+    if (!markAsWon && existing.convertedCustomerId) {
+      throw leadError('This lead has already been converted to Customer & Pipeline.', 400);
+    }
+
     const convertingUserId = String(currentUser.userId || currentUser.id || 'system');
     const convertingUserName = currentUser.name || currentUser.organizationName || 'Sales Representative';
 
@@ -361,7 +473,13 @@ export const crmLeadService = {
         where: { id: String(data.existingCustomerId), companyId },
       });
       if (!customer) throw leadError('Selected customer not found.', 404);
-    } else {
+    } else if (existing.convertedCustomerId) {
+      customer = await prisma.crmCustomer.findFirst({
+        where: { id: existing.convertedCustomerId, companyId },
+      });
+    }
+
+    if (!customer) {
       const companyName = String(data.companyName || existing.company || existing.name || '').trim();
       if (!companyName) throw leadError('Company / Account name is required to convert lead to customer.', 400);
 
@@ -374,48 +492,79 @@ export const crmLeadService = {
       const assignedTo = data.assignedTo !== undefined ? String(data.assignedTo).trim() : (existing.assignedTo || null);
       const customerCode = data.customerCode?.trim() || `CUST-${Math.floor(1000 + Math.random() * 9000)}`;
 
-      // 1. Create Customer
-      customer = await prisma.crmCustomer.create({
-        data: {
+      // Check for an existing Customer before creating a duplicate
+      const existingCust = await prisma.crmCustomer.findFirst({
+        where: {
           companyId,
-          companyName,
-          customerCode,
-          contactPerson: contactPerson || null,
-          email: email || '',
-          phone: phone || null,
-          gstin: gstin || null,
-          industry: industry || 'Technology & IT',
-          requirements: requirements || null,
-          assignedTo: assignedTo || null,
-          status: 'ACTIVE',
+          OR: [
+            { companyName },
+            ...(email ? [{ email }] : []),
+            ...(phone ? [{ phone }] : []),
+          ],
         },
       });
 
-      // 2. Automatically create primary contact for the new customer
-      if (contactPerson) {
-        await prisma.crmContact.create({
+      if (existingCust) {
+        customer = existingCust;
+      } else {
+        // 1. Create Customer
+        customer = await prisma.crmCustomer.create({
           data: {
             companyId,
-            customerId: customer.id,
-            name: contactPerson,
             companyName,
-            role: 'Primary Contact',
-            designation: 'Key Stakeholder',
-            email: email || null,
+            customerCode,
+            contactPerson: contactPerson || null,
+            email: email || '',
             phone: phone || null,
-            isPrimary: true,
-            isDecisionMaker: true,
-            communicationPreference: 'EMAIL',
+            gstin: gstin || null,
+            industry: industry || 'Technology & IT',
+            requirements: requirements || null,
+            assignedTo: assignedTo || null,
+            status: 'ACTIVE',
           },
         });
       }
-    }
 
-    // 3. Update lead status to WON and record conversion audit data
+      // 2. Ensure primary contact exists (avoid duplicates)
+      if (contactPerson) {
+        const existingContact = await prisma.crmContact.findFirst({
+          where: {
+            companyId,
+            OR: [
+              { customerId: customer.id },
+              ...(email ? [{ email }] : []),
+              ...(phone ? [{ phone }] : []),
+            ],
+          },
+        });
+        if (!existingContact) {
+          await prisma.crmContact.create({
+            data: {
+              companyId,
+              customerId: customer.id,
+              name: contactPerson,
+              companyName: customer.companyName,
+              role: 'Primary Contact',
+              designation: 'Key Stakeholder',
+              email: email || null,
+              phone: phone || null,
+              isPrimary: true,
+              isDecisionMaker: true,
+              communicationPreference: 'EMAIL',
+            },
+          });
+        }
+      }
+    }
+    const targetLeadStatus = markAsWon ? 'WON' : 'QUALIFIED';
+    const targetOppStage = markAsWon ? 'WON' : 'DISCOVERY';
+    const targetOppProb = markAsWon ? '100%' : '25%';
+
+    // 3. Update lead status and record conversion audit data
     const updatedLead = await prisma.lead.update({
       where: { id: leadId },
       data: {
-        status: 'WON',
+        status: targetLeadStatus,
         convertedAt: new Date(),
         convertedById: convertingUserId,
         convertedByName: convertingUserName,
@@ -432,21 +581,21 @@ export const crmLeadService = {
         communicationType: 'OTHER',
         subject: `Lead Converted: ${existing.name}`,
         notes: `Converted from Lead #${existing.id} (Source: ${existing.source}) by ${convertingUserName}. ${existing.requirements ? `Requirements: ${existing.requirements}` : ''}`,
-        outcome: 'WON',
+        outcome: targetLeadStatus,
         employeeId: convertingUserId,
         employeeName: convertingUserName,
       },
     });
 
-    // 5. Synchronize or create Opportunity Deal as WON (100% Probability)
+    // 5. Synchronize or create Opportunity Deal
     let opportunity = null;
     if (data.opportunityId) {
       opportunity = await prisma.crmOpportunity.update({
         where: { id: String(data.opportunityId) },
         data: {
           companyName: customer.companyName,
-          stage: 'WON',
-          probability: '100%',
+          stage: targetOppStage,
+          probability: targetOppProb,
           value: existing.value !== null ? existing.value : undefined,
         },
       });
@@ -467,8 +616,8 @@ export const crmLeadService = {
           where: { id: existingOpp.id },
           data: {
             companyName: customer.companyName,
-            stage: 'WON',
-            probability: '100%',
+            stage: markAsWon ? 'WON' : existingOpp.stage,
+            probability: markAsWon ? '100%' : existingOpp.probability,
             value: existing.value !== null ? existing.value : existingOpp.value,
           },
         });
@@ -476,10 +625,11 @@ export const crmLeadService = {
         opportunity = await prisma.crmOpportunity.create({
           data: {
             companyId,
-            title: `${customer.companyName || existing.name} - Won Deal`,
+            title: `${customer.companyName || existing.name} - ${markAsWon ? 'Won Deal' : 'Deal Opportunity'}`,
             companyName: customer.companyName,
-            stage: 'WON',
-            probability: '100%',
+            stage: targetOppStage,
+            probability: targetOppProb,
+            requirements: existing.requirements || null,
             value: existing.value !== null ? existing.value : 0,
             expectedCloseDate: new Date(),
           },

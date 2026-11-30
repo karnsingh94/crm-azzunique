@@ -14,6 +14,11 @@ export default function OpportunityWorkspaceModal({
   isUpdatingOpportunity,
   canCreateQuotation = false,
   existingQuotation = null,
+  existingProforma = null,
+  isProcessingPiAction = false,
+  onIssueProforma = null,
+  onDownloadProformaPdf = null,
+  onSendProformaWhatsApp = null,
 }) {
   if (!viewingOpportunity) return null;
 
@@ -337,6 +342,114 @@ export default function OpportunityWorkspaceModal({
                 <span>👁️</span> {isFinalized ? 'View Proposal ↗' : 'View / Update & Send ↗'}
               </Link>
             </div>
+          )}
+
+          {/* Proforma Invoice (PI) Section */}
+          {existingProforma ? (
+            <div
+              style={{
+                padding: '0.75rem 1rem',
+                borderRadius: '8px',
+                background: '#f0f9ff',
+                border: '1px solid #bae6fd',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.5rem',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0369a1' }}>
+                  🧾 Proforma Invoice (PI): {existingProforma.invoiceNo} ({existingProforma.status})
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#0284c7', marginTop: '2px' }}>
+                  Amount: ₹ {parseFloat(existingProforma.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} • Advance Req: ₹ {parseFloat(existingProforma.advanceRequired || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={isProcessingPiAction}
+                  onClick={() => onDownloadProformaPdf?.(existingProforma)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.45rem 0.8rem',
+                    borderRadius: '6px',
+                    background: '#0284c7',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>📥</span> Download PI PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessingPiAction}
+                  onClick={() => onSendProformaWhatsApp?.(existingProforma)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.45rem 0.8rem',
+                    borderRadius: '6px',
+                    background: '#16a34a',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>💬</span> {isProcessingPiAction ? 'Sending...' : 'Send PI PDF (WhatsApp)'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            canCreateQuotation && !isFinalized && onIssueProforma && (
+              <div
+                style={{
+                  padding: '0.65rem 1rem',
+                  borderRadius: '8px',
+                  background: '#f8fafc',
+                  border: '1px dashed #cbd5e1',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem',
+                }}
+              >
+                <span style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
+                  Need a Proforma Invoice (PI) PDF to send on WhatsApp?
+                </span>
+                <button
+                  type="button"
+                  disabled={isProcessingPiAction}
+                  onClick={onIssueProforma}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.42rem 0.85rem',
+                    borderRadius: '6px',
+                    background: '#0ea5e9',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>🧾</span> {isProcessingPiAction ? 'Generating PI...' : 'Generate Proforma Invoice (PI)'}
+                </button>
+              </div>
+            )
           )}
 
           {/* Action buttons row */}

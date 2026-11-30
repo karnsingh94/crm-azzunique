@@ -101,6 +101,8 @@ router.patch('/companies/:companyId/sales/proforma/:proformaId/status', validate
 router.post('/companies/:companyId/sales/proforma/:proformaId/convert-to-order', validateSubModuleAccess('sales_proforma_invoices'), crmCoreController.convertProformaToOrder);
 router.post('/companies/:companyId/sales/proforma/:proformaId/submit-approval', validateSubModuleAccess('sales_proforma_invoices'), crmCoreController.submitProformaApproval);
 router.post('/companies/:companyId/sales/proforma/:proformaId/revise', validateSubModuleAccess('sales_proforma_invoices'), crmCoreController.reviseProforma);
+router.get('/companies/:companyId/sales/proforma/:proformaId/pdf', validateSubModuleAccess('sales_proforma_invoices'), crmCoreController.downloadProformaPdf);
+router.post('/companies/:companyId/sales/proforma/:proformaId/send-whatsapp', validateSubModuleAccess('sales_proforma_invoices'), crmCoreController.sendProformaWhatsApp);
 router.delete('/companies/:companyId/sales/proforma/:proformaId', validateSubModuleAccess('sales_proforma_invoices'), crmCoreController.removeProforma);
 
 // ==================== SALES INVOICES & BILLS ====================

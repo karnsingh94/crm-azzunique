@@ -41,6 +41,18 @@ export const opportunityService = {
     if (!data.title?.trim()) {
       throw coreError('Opportunity title is required.');
     }
+    const cleanCompany = data.companyName?.trim() || 'General Opportunity';
+    const existingOpp = await prisma.crmOpportunity.findFirst({
+      where: {
+        companyId,
+        companyName: cleanCompany,
+        stage: { not: 'LOST' },
+      },
+    });
+    if (existingOpp) {
+      throw coreError(`A deal opportunity already exists for "${cleanCompany}" in the pipeline.`, 400);
+    }
+
     const val = data.value !== undefined && data.value !== null && String(data.value).trim() !== ''
       ? parseFloat(String(data.value).replace(/[^0-9.]/g, ''))
       : null;
@@ -52,7 +64,7 @@ export const opportunityService = {
       data: {
         companyId,
         title: data.title.trim(),
-        companyName: data.companyName?.trim() || 'General Opportunity',
+        companyName: cleanCompany,
         stage,
         value: val !== null && !isNaN(val) ? val : null,
         requirements: data.requirements ? data.requirements.trim() : null,

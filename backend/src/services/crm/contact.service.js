@@ -55,6 +55,25 @@ export const contactService = {
 
     const customerId = data.customerId ? String(data.customerId) : null;
     const isPrimary = Boolean(data.isPrimary);
+    const cleanName = data.name.trim();
+    const cleanCompany = data.companyName?.trim() || null;
+    const cleanEmail = data.email?.trim() || null;
+    const cleanPhone = data.phone?.trim() || null;
+
+    // Prevent duplicate contact creation for same customer/email/phone
+    const dupOr = [];
+    if (customerId) dupOr.push({ customerId, name: cleanName });
+    if (cleanCompany) dupOr.push({ companyName: cleanCompany, name: cleanName });
+    if (cleanEmail) dupOr.push({ email: cleanEmail });
+    if (cleanPhone) dupOr.push({ phone: cleanPhone });
+    if (dupOr.length > 0) {
+      const existingContact = await prisma.crmContact.findFirst({
+        where: { companyId, OR: dupOr },
+      });
+      if (existingContact) {
+        throw coreError('Contact already exists in directory for this customer.', 400);
+      }
+    }
 
     // If marked as primary, reset previous primary contacts for the same customer
     if (customerId && isPrimary) {
