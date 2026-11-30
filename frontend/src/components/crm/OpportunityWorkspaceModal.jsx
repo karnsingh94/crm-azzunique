@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import Modal from '../ui/Modal';
 
 export default function OpportunityWorkspaceModal({
@@ -11,7 +12,7 @@ export default function OpportunityWorkspaceModal({
   renderStageBadge,
   handleUpdateOpportunityDetails,
   isUpdatingOpportunity,
-  hasSalesAccess = false,
+  canCreateQuotation = false,
 }) {
   if (!viewingOpportunity) return null;
 
@@ -217,11 +218,10 @@ export default function OpportunityWorkspaceModal({
             }}
           >
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {hasSalesAccess && (
-                <a
+              {canCreateQuotation && (
+                <Link
                   href={`/sales/quotations?customer=${encodeURIComponent(viewingOpportunity.companyName)}&opportunityId=${encodeURIComponent(viewingOpportunity.id)}`}
-                  target="_blank"
-                  rel="noreferrer"
+                  prefetch={false}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -237,7 +237,7 @@ export default function OpportunityWorkspaceModal({
                   }}
                 >
                   <span>📄</span> Create Quotation ↗
-                </a>
+                </Link>
               )}
 
               {manageOppForm.stage !== 'WON' && (

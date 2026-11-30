@@ -2125,12 +2125,11 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                         </div>
                       </div>
 
-                      <div className={styles.serviceActions} style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+                      <div className={styles.serviceActions}>
                         <button
                           type="button"
                           className={styles.btnPrimary}
                           onClick={() => handleOpenServiceDetail(s.code ? s.code.replace(/_/g, '-') : s.id, true)}
-                          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         >
                           Manage Modules &rarr;
                         </button>
@@ -2138,7 +2137,6 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                           type="button"
                           className={styles.btnSecondary}
                           onClick={(e) => handleToggleServiceStatus(s.id, s.name, s.status, e)}
-                          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         >
                           {isAct ? 'Deactivate 🔴' : 'Activate 🟢'}
                         </button>

@@ -874,9 +874,17 @@
 .serviceActions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.65rem;
   padding-top: 0.5rem;
+}
+
+.serviceActions .btnPrimary,
+.serviceActions .btnSecondary,
+.serviceActions .btnDanger {
+  padding: 0.65rem 0.9rem;
+  font-size: 0.84rem;
 }
 
 /* ======================================================== */

@@ -7534,7 +7534,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         renderStageBadge={renderStageBadge}
         handleUpdateOpportunityDetails={handleUpdateOpportunityDetails}
         isUpdatingOpportunity={isUpdatingOpportunity}
-        hasSalesAccess={hasSalesAccess}
+        canCreateQuotation={canPerformAction('sales')}
       />
 
       {/* ------------------------------------------------------------- */}
