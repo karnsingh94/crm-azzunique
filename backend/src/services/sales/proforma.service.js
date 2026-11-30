@@ -1,8 +1,12 @@
+import fs from 'fs';
+import path from 'path';
 import prisma from '../../config/prisma.js';
 import versionService from '../version.service.js';
 import approvalService from '../approval.service.js';
 import { auditService } from '../audit.service.js';
 import { computeFinancialTotals } from './quotation.service.js';
+import { buildProformaPdfBuffer } from '../../utils/pdfGenerator.js';
+import { sendWhatsAppMessage, formatProformaWhatsAppMessage } from '../whatsapp.service.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -329,6 +333,96 @@ export const proformaService = {
     if (!existing) throw coreError('Proforma invoice not found.', 404);
     await prisma.salesProforma.delete({ where: { id: proformaId } });
     return true;
+  },
+
+  async generateProformaPdf(companyId, proformaId) {
+    const proforma = await prisma.salesProforma.findFirst({
+      where: { id: proformaId, companyId },
+      include: { clientAdmin: { select: { organizationName: true } } },
+    });
+    if (!proforma) throw coreError('Proforma invoice not found.', 404);
+
+    const companyName = proforma.clientAdmin?.organizationName || 'AZZUNIQUE CRM';
+    const buffer = buildProformaPdfBuffer(proforma, companyName);
+    const safeNo = String(proforma.invoiceNo || proforma.id).replace(/[^a-zA-Z0-9-_]/g, '_');
+    const filename = `${safeNo}.pdf`;
+
+    return { buffer, filename, proforma, companyName };
+  },
+
+  async sendProformaWhatsApp(companyId, proformaId, phoneOverride = null, currentUser = {}) {
+    const { buffer, filename, proforma, companyName } = await this.generateProformaPdf(companyId, proformaId);
+
+    // Save PDF to public uploads directory so WhatsApp gateway can fetch & attach it
+    const uploadDir = path.resolve(process.cwd(), 'uploads', 'proformas');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    const filePath = path.join(uploadDir, filename);
+    fs.writeFileSync(filePath, buffer);
+
+    const baseClientUrl = (process.env.CLIENT_URL || 'https://crm.azzunique.in').replace(/\/+$/, '');
+    const pdfUrl = `${baseClientUrl}/api/uploads/proformas/${filename}`;
+
+    // Resolve customer phone
+    let targetPhone = phoneOverride?.trim() || null;
+    if (!targetPhone && proforma.quotationId) {
+      const quote = await prisma.salesQuotation.findFirst({
+        where: { id: proforma.quotationId, companyId },
+        select: { customerPhone: true },
+      });
+      if (quote?.customerPhone) targetPhone = quote.customerPhone;
+    }
+    if (!targetPhone && proforma.customerId) {
+      const cust = await prisma.crmCustomer.findFirst({
+        where: { id: proforma.customerId, companyId },
+        select: { phone: true },
+      });
+      if (cust?.phone) targetPhone = cust.phone;
+    }
+    if (!targetPhone) {
+      const custByName = await prisma.crmCustomer.findFirst({
+        where: { companyId, companyName: proforma.customer },
+        select: { phone: true },
+      });
+      if (custByName?.phone) targetPhone = custByName.phone;
+    }
+    if (!targetPhone) {
+      const lead = await prisma.lead.findFirst({
+        where: { companyId, OR: [{ company: proforma.customer }, { name: proforma.customer }] },
+        orderBy: { createdAt: 'desc' },
+        select: { phone: true },
+      });
+      if (lead?.phone) targetPhone = lead.phone;
+    }
+
+    if (!targetPhone) {
+      throw coreError('Customer WhatsApp phone number is required to send Proforma Invoice PDF.', 400);
+    }
+
+    const message = formatProformaWhatsAppMessage(proforma, companyName, pdfUrl);
+    const whatsappResult = await sendWhatsAppMessage({
+      to: targetPhone,
+      message,
+      documentUrl: pdfUrl,
+      filename,
+    });
+
+    if (!whatsappResult.sent) {
+      throw coreError(whatsappResult.reason || 'Failed to send Proforma Invoice PDF on WhatsApp.', 400);
+    }
+
+    await auditService.logAction({
+      companyId,
+      actor: currentUser,
+      action: 'SEND_PROFORMA_WHATSAPP',
+      entityType: 'SALES_PROFORMA',
+      entityId: proforma.id,
+      afterState: { invoiceNo: proforma.invoiceNo, phone: whatsappResult.phone, pdfUrl },
+      reason: `Sent Proforma Invoice ${proforma.invoiceNo} PDF via WhatsApp to ${whatsappResult.phone}`,
+    });
+
+    return { proforma, pdfUrl, whatsapp: whatsappResult };
   },
 };
 

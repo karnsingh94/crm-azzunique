@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { api } from '../../lib/api';
+import { api, authenticatedFetch, getApiBaseUrl } from '../../lib/api';
 import {
   IconPlus,
   IconSearch,
@@ -614,6 +614,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       showToast('Validation Error', 'Lead contact name and email are required.', 'danger');
       return;
     }
+    if (!newLeadForm.assignedTo || !newLeadForm.assignedTo.trim()) {
+      showToast('Validation Error', 'Please select an Assigned Sales Executive / Employee.', 'danger');
+      return;
+    }
     if (newLeadForm.phone && newLeadForm.phone.length !== 10) {
       showToast('Validation Error', 'Phone number must be exactly 10 digits.', 'danger');
       return;
@@ -688,6 +692,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
           industry: 'Technology & IT',
           requirements: lead.requirements,
           assignedTo: lead.assignedTo,
+          markAsWon: true,
         }
       );
       const convertedLead = res.data?.data?.lead || { ...lead, status: 'WON' };
@@ -769,7 +774,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         payload
       );
 
-      const convertedLead = res.data?.data?.lead || { ...leadToConvert, status: 'WON' };
+      const convertedLead = res.data?.data?.lead || { ...leadToConvert, status: payload.markAsWon ? 'WON' : 'QUALIFIED' };
       const createdCustomer = res.data?.data?.customer;
       const createdOpp = res.data?.data?.opportunity;
 
@@ -801,7 +806,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
       showToast(
         'Lead Converted! 🏢',
-        `"${targetName}" successfully linked to Customer account and marked as WON.`,
+        `"${targetName}" linked to Customer account and added to Opportunity Pipeline (Discovery stage).`,
         'success'
       );
 
@@ -1614,6 +1619,8 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
   const [isSavingOpportunity, setIsSavingOpportunity] = useState(false);
   const [viewingOpportunity, setViewingOpportunity] = useState(null);
   const [opportunityQuotation, setOpportunityQuotation] = useState(null);
+  const [opportunityProforma, setOpportunityProforma] = useState(null);
+  const [isProcessingPiAction, setIsProcessingPiAction] = useState(false);
   const [isUpdatingOpportunity, setIsUpdatingOpportunity] = useState(false);
   const [manageOppForm, setManageOppForm] = useState({
     title: '',
@@ -1673,6 +1680,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
   const handleOpenManageOpportunity = async (opp) => {
     setViewingOpportunity(opp);
     setOpportunityQuotation(null);
+    setOpportunityProforma(null);
     const closeDate = opp.expectedCloseDate
       ? new Date(opp.expectedCloseDate).toISOString().slice(0, 10)
       : '';
@@ -1687,18 +1695,115 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
     if (activeCompany?.id && opp.companyName) {
       try {
-        const res = await api.get(`/companies/${activeCompany.id}/sales/quotations`, { noCache: true });
-        const quotes = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-        const match = quotes.find(
-          (q) =>
-            (q.customer || '').trim().toLowerCase() === (opp.companyName || '').trim().toLowerCase()
-        );
-        if (match) {
-          setOpportunityQuotation(match);
+        const [quoteRes, piRes] = await Promise.allSettled([
+          api.get(`/companies/${activeCompany.id}/sales/quotations`, { noCache: true }),
+          api.get(`/companies/${activeCompany.id}/sales/proforma`, { noCache: true }),
+        ]);
+
+        if (quoteRes.status === 'fulfilled') {
+          const quotes = Array.isArray(quoteRes.value.data) ? quoteRes.value.data : (quoteRes.value.data?.data || []);
+          const match = quotes.find(
+            (q) => (q.customer || '').trim().toLowerCase() === (opp.companyName || '').trim().toLowerCase()
+          );
+          if (match) setOpportunityQuotation(match);
+        }
+
+        if (piRes.status === 'fulfilled') {
+          const proformas = Array.isArray(piRes.value.data) ? piRes.value.data : (piRes.value.data?.data || []);
+          const matchPi = proformas.find(
+            (p) => (p.customer || '').trim().toLowerCase() === (opp.companyName || '').trim().toLowerCase()
+          );
+          if (matchPi) setOpportunityProforma(matchPi);
         }
       } catch {
-        // Ignore if user lacks sales permission or no quotes exist
+        // Ignore if user lacks sales permission
       }
+    }
+  };
+
+  const handleIssueProformaFromOpportunity = async () => {
+    if (!viewingOpportunity || !activeCompany?.id) return;
+    setIsProcessingPiAction(true);
+    try {
+      let createdPi;
+      if (opportunityQuotation?.id) {
+        const res = await api.post(`/companies/${activeCompany.id}/sales/quotations/${opportunityQuotation.id}/convert-to-proforma`, {});
+        createdPi = res.data?.data || res.data;
+      } else {
+        const val = parseFloat(String(manageOppForm.value || viewingOpportunity.value || 0).replace(/[^0-9.]/g, '')) || 0;
+        const res = await api.post(`/companies/${activeCompany.id}/sales/proforma`, {
+          customer: viewingOpportunity.companyName,
+          amount: val,
+          items: [
+            {
+              item: manageOppForm.title || viewingOpportunity.title || 'Supply of Goods / Services',
+              qty: 1,
+              rate: val,
+              gst: 0,
+              total: val,
+            },
+          ],
+          paymentTerms: '30% Advance, 70% against Delivery',
+        });
+        createdPi = res.data?.data || res.data;
+      }
+      if (createdPi?.id) {
+        setOpportunityProforma(createdPi);
+        showToast('Proforma Invoice Created! 🧾', `PI ${createdPi.invoiceNo} generated for ${viewingOpportunity.companyName}.`, 'success');
+      }
+    } catch (err) {
+      showToast('PI Error', err.message || 'Could not generate Proforma Invoice.', 'danger');
+    } finally {
+      setIsProcessingPiAction(false);
+    }
+  };
+
+  const handleDownloadProformaPdf = async (proforma) => {
+    if (!proforma?.id || !activeCompany?.id) return;
+    setIsProcessingPiAction(true);
+    try {
+      const response = await authenticatedFetch(
+        `${getApiBaseUrl()}/companies/${activeCompany.id}/sales/proforma/${proforma.id}/pdf`,
+        { method: 'GET' }
+      );
+      if (!response.ok) {
+        throw new Error(`Could not download PDF (HTTP ${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${proforma.invoiceNo || 'Proforma-Invoice'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('PDF Downloaded! 📥', `${proforma.invoiceNo}.pdf downloaded.`, 'success');
+    } catch (err) {
+      showToast('Download Failed', err.message || 'Could not download PI PDF.', 'danger');
+    } finally {
+      setIsProcessingPiAction(false);
+    }
+  };
+
+  const handleSendProformaWhatsApp = async (proforma) => {
+    if (!proforma?.id || !activeCompany?.id) return;
+    let phone = opportunityQuotation?.customerPhone || '';
+    if (!phone && typeof window !== 'undefined') {
+      phone = window.prompt(`Enter Customer WhatsApp number to send ${proforma.invoiceNo} PDF (e.g. 9876543210):`, '');
+      if (!phone || !phone.trim()) return;
+    }
+    setIsProcessingPiAction(true);
+    try {
+      const res = await api.post(
+        `/companies/${activeCompany.id}/sales/proforma/${proforma.id}/send-whatsapp`,
+        { phone: phone?.trim() || undefined }
+      );
+      showToast('PI PDF Sent on WhatsApp! 💬', `Proforma Invoice ${proforma.invoiceNo} PDF sent to ${res.whatsapp?.phone || phone}.`, 'success');
+    } catch (err) {
+      showToast('WhatsApp Send Failed', err.message || 'Could not send PI PDF on WhatsApp.', 'danger');
+    } finally {
+      setIsProcessingPiAction(false);
     }
   };
 
@@ -1806,7 +1911,8 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       try {
         await api.delete(`/companies/${activeCompany.id}/crm/leads/${item.id}`);
         setLeads((current) => current.filter((lead) => lead.id !== item.id));
-        showToast('Lead Deleted', `Lead "${item.name}" was removed.`, 'danger');
+        await Promise.allSettled([loadCustomers(), loadContacts(), loadOpportunities()]);
+        showToast('Lead Deleted', `Lead "${item.name}" and its linked customer, contacts & deals were removed.`, 'danger');
       } catch (error) {
         showToast('Lead Not Deleted', error.message || 'Could not delete this lead.', 'danger');
       }
@@ -1814,10 +1920,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       try {
         await api.delete(`/companies/${activeCompany.id}/crm/customers/${item.id}`);
         setCustomers((curr) => curr.filter((c) => c.id !== item.id));
-        showToast('Customer Removed', `Customer "${item.companyName}" was removed from database.`, 'danger');
+        await Promise.allSettled([loadContacts(), loadOpportunities()]);
+        setLeadLoadVersion((v) => v + 1);
+        showToast('Customer Removed', `Customer "${item.companyName}" and linked contacts & deals were removed.`, 'danger');
       } catch (err) {
-        setCustomers((curr) => curr.filter((c) => c.id !== item.id));
-        showToast('Customer Removed', `Customer "${item.companyName}" was removed.`, 'danger');
+        showToast('Delete Failed', err.message || 'Could not remove customer.', 'danger');
       }
     } else if (type === 'contact') {
       try {
@@ -1825,8 +1932,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         setContacts((curr) => curr.filter((c) => c.id !== item.id));
         showToast('Contact Deleted', `Contact "${item.name}" was removed from database.`, 'danger');
       } catch (err) {
-        setContacts((curr) => curr.filter((c) => c.id !== item.id));
-        showToast('Contact Deleted', `Contact "${item.name}" was removed.`, 'danger');
+        showToast('Delete Failed', err.message || 'Could not remove contact.', 'danger');
       }
     } else if (type === 'opportunity') {
       try {
@@ -1834,8 +1940,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         setOpportunities((curr) => curr.filter((o) => o.id !== item.id));
         showToast('Opportunity Removed', `Deal "${item.title}" was removed from database.`, 'danger');
       } catch (err) {
-        setOpportunities((curr) => curr.filter((o) => o.id !== item.id));
-        showToast('Opportunity Removed', `Deal "${item.title}" was removed.`, 'danger');
+        showToast('Delete Failed', err.message || 'Could not remove opportunity.', 'danger');
       }
     }
     setItemToDelete(null);
@@ -1854,8 +1959,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     }
     setLeads((curr) => curr.filter((l) => !selectedLeadIds.has(l.id)));
     setSelectedLeadIds(new Set());
+    await Promise.allSettled([loadCustomers(), loadContacts(), loadOpportunities()]);
     setIsBulkDeleting(false);
-    showToast('Leads Deleted 🗑️', `${deleted} lead(s) permanently removed.`, deleted > 0 ? 'success' : 'danger');
+    showToast('Leads Deleted 🗑️', `${deleted} lead(s) and linked records permanently removed.`, deleted > 0 ? 'success' : 'danger');
   };
 
   const toggleSelectLead = (id) => {
@@ -2517,7 +2623,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           </button>
 
                           {canPerformAction('leads') && (
-                            lead.status === 'WON' ? (
+                            (lead.status === 'WON' || lead.status === 'QUALIFIED' || Boolean(lead.convertedCustomerId)) ? (
                               <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
                                 <button
                                   type="button"
@@ -3225,28 +3331,40 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                               )}
 
                               {/* Convert to Contact */}
-                              {canPerformAction('contacts') && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleConvertCustomerToContact(cust)}
-                                  title={`Register ${cust.contactPerson || cust.companyName} as a Key Contact in directory`}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.25rem',
-                                    padding: '0.38rem 0.65rem',
-                                    borderRadius: '6px',
-                                    background: '#eff6ff',
-                                    color: '#1d4ed8',
-                                    border: '1px solid #bfdbfe',
-                                    fontSize: '0.75rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <span>👤</span> To Contact
-                                </button>
-                              )}
+                              {canPerformAction('contacts') && (() => {
+                                const alreadyInContacts = (contacts || []).some(
+                                  (c) =>
+                                    c.customerId === cust.id ||
+                                    (cust.companyName && c.companyName?.trim().toLowerCase() === cust.companyName.trim().toLowerCase()) ||
+                                    (cust.email && c.email?.trim().toLowerCase() === cust.email.trim().toLowerCase())
+                                );
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={alreadyInContacts}
+                                    onClick={() => {
+                                      if (!alreadyInContacts) handleConvertCustomerToContact(cust);
+                                    }}
+                                    title={alreadyInContacts ? 'Already saved in Contacts directory' : `Register ${cust.contactPerson || cust.companyName} as a Key Contact in directory`}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.25rem',
+                                      padding: '0.38rem 0.65rem',
+                                      borderRadius: '6px',
+                                      background: alreadyInContacts ? '#f1f5f9' : '#eff6ff',
+                                      color: alreadyInContacts ? '#64748b' : '#1d4ed8',
+                                      border: alreadyInContacts ? '1px solid #cbd5e1' : '1px solid #bfdbfe',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      cursor: alreadyInContacts ? 'not-allowed' : 'pointer',
+                                      opacity: alreadyInContacts ? 0.75 : 1,
+                                    }}
+                                  >
+                                    <span>{alreadyInContacts ? '✓' : '👤'}</span> {alreadyInContacts ? 'In Contacts' : 'To Contact'}
+                                  </button>
+                                );
+                              })()}
 
                               {/* Details & Account Hub */}
                               <button
@@ -3685,29 +3803,40 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           <td style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
                               {/* Move to Deal Opportunity Pipeline */}
-                              {canPerformAction('opportunities') && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleConvertContactToOpportunity(cnt)}
-                                  title={`Promote ${cnt.name} (${cnt.companyName}) into Deal Opportunities Pipeline`}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.28rem',
-                                    padding: '0.36rem 0.72rem',
-                                    borderRadius: '6px',
-                                    background: '#7f22fe',
-                                    color: '#ffffff',
-                                    border: 'none',
-                                    fontSize: '0.75rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
-                                  }}
-                                >
-                                  <span>💼</span> Move to Deal
-                                </button>
-                              )}
+                              {canPerformAction('opportunities') && (() => {
+                                const alreadyInPipeline = (opportunities || []).some(
+                                  (o) =>
+                                    (cnt.companyName && o.companyName?.trim().toLowerCase() === cnt.companyName.trim().toLowerCase()) ||
+                                    (cnt.name && o.companyName?.trim().toLowerCase() === cnt.name.trim().toLowerCase())
+                                );
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={alreadyInPipeline}
+                                    onClick={() => {
+                                      if (!alreadyInPipeline) handleConvertContactToOpportunity(cnt);
+                                    }}
+                                    title={alreadyInPipeline ? 'Already moved to Opportunities Pipeline' : `Promote ${cnt.name} (${cnt.companyName}) into Deal Opportunities Pipeline`}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.28rem',
+                                      padding: '0.36rem 0.72rem',
+                                      borderRadius: '6px',
+                                      background: alreadyInPipeline ? '#f1f5f9' : '#7f22fe',
+                                      color: alreadyInPipeline ? '#64748b' : '#ffffff',
+                                      border: alreadyInPipeline ? '1px solid #cbd5e1' : 'none',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      cursor: alreadyInPipeline ? 'not-allowed' : 'pointer',
+                                      opacity: alreadyInPipeline ? 0.75 : 1,
+                                      boxShadow: alreadyInPipeline ? 'none' : '0 2px 4px rgba(127, 34, 254, 0.25)',
+                                    }}
+                                  >
+                                    <span>{alreadyInPipeline ? '✓' : '💼'}</span> {alreadyInPipeline ? 'In Pipeline' : 'Move to Deal'}
+                                  </button>
+                                );
+                              })()}
 
                               {/* View Details */}
                               <button
@@ -4170,7 +4299,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
               <label style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155' }}>
-                Assigned Sales Executive / Handled By
+                Assigned Sales Executive / Handled By <span style={{ color: '#dc2626' }}>*</span>
               </label>
               {newLeadForm.assignedTo && (
                 <button
@@ -4244,17 +4373,13 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               {isExecutiveDropdownOpen && (
                 <div
                   style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 4px)',
-                    left: 0,
-                    right: 0,
+                    marginTop: '6px',
                     background: '#ffffff',
                     border: '1px solid #cbd5e1',
                     borderRadius: '8px',
-                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
-                    zIndex: 100,
+                    boxShadow: '0 6px 16px -4px rgba(0, 0, 0, 0.08)',
                     padding: '0.5rem',
-                    maxHeight: '260px',
+                    maxHeight: '240px',
                     display: 'flex',
                     flexDirection: 'column',
                   }}
@@ -4954,7 +5079,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
               {canPerformAction('leads') && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-                  {viewingLead.status === 'WON' ? (
+                  {(viewingLead.status === 'WON' || viewingLead.status === 'QUALIFIED' || Boolean(viewingLead.convertedCustomerId)) ? (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <div
                         style={{
@@ -4969,7 +5094,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           gap: '0.35rem',
                         }}
                       >
-                        <span>🏆</span> Deal Won &amp; Converted
+                        <span>{viewingLead.status === 'WON' ? '🏆' : '✓'}</span> {viewingLead.status === 'WON' ? 'Deal Won & Converted' : 'Converted to Customer & Pipeline'}
                       </div>
                       {canPerformAction('opportunities') && (
                         <button
@@ -5622,32 +5747,43 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  {canPerformAction('contacts') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cust = viewingCustomer;
-                        setViewingCustomer(null);
-                        handleConvertCustomerToContact(cust);
-                      }}
-                      title={`Register ${viewingCustomer.contactPerson || viewingCustomer.companyName} into Contacts directory`}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.45rem 0.85rem',
-                        background: '#eff6ff',
-                        color: '#1d4ed8',
-                        border: '1px solid #bfdbfe',
-                        borderRadius: '6px',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <span>👤</span> + Move to Contacts
-                    </button>
-                  )}
+                  {canPerformAction('contacts') && (() => {
+                    const alreadyInContacts = (contacts || []).some(
+                      (c) =>
+                        c.customerId === viewingCustomer.id ||
+                        (viewingCustomer.companyName && c.companyName?.trim().toLowerCase() === viewingCustomer.companyName.trim().toLowerCase()) ||
+                        (viewingCustomer.email && c.email?.trim().toLowerCase() === viewingCustomer.email.trim().toLowerCase())
+                    );
+                    return (
+                      <button
+                        type="button"
+                        disabled={alreadyInContacts}
+                        onClick={() => {
+                          if (alreadyInContacts) return;
+                          const cust = viewingCustomer;
+                          setViewingCustomer(null);
+                          handleConvertCustomerToContact(cust);
+                        }}
+                        title={alreadyInContacts ? 'Already registered in Contacts directory' : `Register ${viewingCustomer.contactPerson || viewingCustomer.companyName} into Contacts directory`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          padding: '0.45rem 0.85rem',
+                          background: alreadyInContacts ? '#f1f5f9' : '#eff6ff',
+                          color: alreadyInContacts ? '#64748b' : '#1d4ed8',
+                          border: alreadyInContacts ? '1px solid #cbd5e1' : '1px solid #bfdbfe',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: alreadyInContacts ? 'not-allowed' : 'pointer',
+                          opacity: alreadyInContacts ? 0.75 : 1,
+                        }}
+                      >
+                        <span>{alreadyInContacts ? '✓' : '👤'}</span> {alreadyInContacts ? 'Already in Contacts' : '+ Move to Contacts'}
+                      </button>
+                    );
+                  })()}
 
                   {canPerformAction('opportunities') && (
                     <button
@@ -7252,29 +7388,39 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
               {/* Footer */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                {canPerformAction('opportunities') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const cnt = viewingContact;
-                      setViewingContact(null);
-                      handleConvertContactToOpportunity(cnt);
-                    }}
-                    style={{
-                      padding: '0.55rem 1.15rem',
-                      borderRadius: '6px',
-                      background: '#7f22fe',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontWeight: 700,
-                      fontSize: '0.82rem',
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
-                    }}
-                  >
-                    💼 Move to Deal Opportunity
-                  </button>
-                )}
+                {canPerformAction('opportunities') && (() => {
+                  const alreadyInPipeline = (opportunities || []).some(
+                    (o) =>
+                      (viewingContact.companyName && o.companyName?.trim().toLowerCase() === viewingContact.companyName.trim().toLowerCase()) ||
+                      (viewingContact.name && o.companyName?.trim().toLowerCase() === viewingContact.name.trim().toLowerCase())
+                  );
+                  return (
+                    <button
+                      type="button"
+                      disabled={alreadyInPipeline}
+                      onClick={() => {
+                        if (alreadyInPipeline) return;
+                        const cnt = viewingContact;
+                        setViewingContact(null);
+                        handleConvertContactToOpportunity(cnt);
+                      }}
+                      style={{
+                        padding: '0.55rem 1.15rem',
+                        borderRadius: '6px',
+                        background: alreadyInPipeline ? '#f1f5f9' : '#7f22fe',
+                        color: alreadyInPipeline ? '#64748b' : '#ffffff',
+                        border: alreadyInPipeline ? '1px solid #cbd5e1' : 'none',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        cursor: alreadyInPipeline ? 'not-allowed' : 'pointer',
+                        opacity: alreadyInPipeline ? 0.75 : 1,
+                        boxShadow: alreadyInPipeline ? 'none' : '0 2px 4px rgba(127, 34, 254, 0.25)',
+                      }}
+                    >
+                      {alreadyInPipeline ? '✓ Already in Opportunities Pipeline' : '💼 Move to Deal Opportunity'}
+                    </button>
+                  );
+                })()}
                 {canPerformAction('contacts') && (
                   <button
                     type="button"
@@ -7590,6 +7736,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         onClose={() => {
           setViewingOpportunity(null);
           setOpportunityQuotation(null);
+          setOpportunityProforma(null);
         }}
         viewingOpportunity={viewingOpportunity}
         manageOppForm={manageOppForm}
@@ -7599,6 +7746,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         isUpdatingOpportunity={isUpdatingOpportunity}
         canCreateQuotation={canPerformAction('sales')}
         existingQuotation={opportunityQuotation}
+        existingProforma={opportunityProforma}
+        isProcessingPiAction={isProcessingPiAction}
+        onIssueProforma={handleIssueProformaFromOpportunity}
+        onDownloadProformaPdf={handleDownloadProformaPdf}
+        onSendProformaWhatsApp={handleSendProformaWhatsApp}
       />
 
       {/* ------------------------------------------------------------- */}

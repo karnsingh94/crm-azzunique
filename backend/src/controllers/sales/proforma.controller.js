@@ -76,6 +76,30 @@ export const proformaController = {
       res.status(201).json({ success: true, data });
     } catch (err) { respondError(err, res, next); }
   },
+
+  async downloadPdf(req, res, next) {
+    try {
+      const { buffer, filename } = await proformaService.generateProformaPdf(
+        String(req.params.companyId),
+        String(req.params.proformaId)
+      );
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) { respondError(err, res, next); }
+  },
+
+  async sendWhatsApp(req, res, next) {
+    try {
+      const result = await proformaService.sendProformaWhatsApp(
+        String(req.params.companyId),
+        String(req.params.proformaId),
+        req.body?.phone || req.body?.customerPhone || null,
+        req.user || {}
+      );
+      res.json({ success: true, data: result.proforma, pdfUrl: result.pdfUrl, whatsapp: result.whatsapp });
+    } catch (err) { respondError(err, res, next); }
+  },
 };
 
 export default proformaController;

@@ -212,6 +212,10 @@ export async function apiRequest(endpoint, options = {}) {
       if (method !== 'GET') {
         const endpointPrefix = endpoint.split('?')[0];
         invalidateApiCache(endpointPrefix);
+        if (endpointPrefix.includes('/crm/') || endpointPrefix.includes('/sales/')) {
+          invalidateApiCache('/crm/');
+          invalidateApiCache('/sales/');
+        }
       }
 
       // Store in read cache if requested

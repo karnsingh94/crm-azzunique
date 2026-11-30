@@ -88,6 +88,8 @@ export const crmCoreController = {
   convertProformaToOrder: proformaController.convertToOrder,
   submitProformaApproval: proformaController.submitForApproval,
   reviseProforma: proformaController.revise,
+  downloadProformaPdf: proformaController.downloadPdf,
+  sendProformaWhatsApp: proformaController.sendWhatsApp,
   removeProforma: proformaController.remove,
 
   // Sales Invoice / Bill delegation

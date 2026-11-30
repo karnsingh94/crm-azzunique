@@ -170,7 +170,48 @@ export const customerService = {
     });
     if (!existing) throw coreError('Customer not found.', 404);
 
-    await prisma.crmCustomer.delete({ where: { id: customerId } });
+    await prisma.$transaction(async (tx) => {
+      // 1. Delete Invoices & Items (SalesInvoice has onDelete: Restrict on Customer)
+      const invoices = await tx.salesInvoice.findMany({
+        where: { companyId, customerId },
+        select: { id: true },
+      });
+      const invoiceIds = invoices.map((inv) => inv.id);
+      if (invoiceIds.length > 0) {
+        await tx.salesInvoiceItem.deleteMany({ where: { companyId, invoiceId: { in: invoiceIds } } });
+        await tx.salesInvoice.deleteMany({ where: { companyId, id: { in: invoiceIds } } });
+      }
+
+      // 2. Delete Advances, Orders, Proformas, Quotations linked to this customer
+      const salesOr = [{ customerId }];
+      if (existing.companyName) salesOr.push({ customer: existing.companyName });
+      await tx.customerAdvance.deleteMany({ where: { companyId, customerId } });
+      await tx.salesOrder.deleteMany({ where: { companyId, OR: salesOr } });
+      await tx.salesProforma.deleteMany({ where: { companyId, OR: salesOr } });
+      await tx.salesQuotation.deleteMany({ where: { companyId, OR: salesOr } });
+
+      // 3. Delete Contacts & Communications linked to this customer
+      const contactOr = [{ customerId }];
+      if (existing.companyName) contactOr.push({ companyName: existing.companyName });
+      await tx.crmContact.deleteMany({ where: { companyId, OR: contactOr } });
+      await tx.crmCommunication.deleteMany({ where: { companyId, customerId } });
+
+      // 4. Delete Opportunities for this customer
+      if (existing.companyName) {
+        await tx.crmOpportunity.deleteMany({
+          where: { companyId, companyName: existing.companyName },
+        });
+      }
+
+      // 5. Reset convertedCustomerId on any matching Lead
+      await tx.lead.updateMany({
+        where: { companyId, convertedCustomerId: customerId },
+        data: { convertedCustomerId: null },
+      });
+
+      // 6. Delete the Customer itself
+      await tx.crmCustomer.delete({ where: { id: customerId } });
+    });
 
     await auditService.logAction({
       companyId,
@@ -179,7 +220,7 @@ export const customerService = {
       entityType: 'CUSTOMER',
       entityId: customerId,
       beforeState: existing,
-      reason: `Deleted customer record: ${existing.companyName}`,
+      reason: `Deleted customer record & linked contacts/deals: ${existing.companyName}`,
     });
 
     return true;

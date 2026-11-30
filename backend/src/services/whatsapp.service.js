@@ -64,9 +64,9 @@ async function getAuthToken() {
 }
 
 /**
- * Send a WhatsApp text message via aumsg.in gateway.
+ * Send a WhatsApp text or document (PDF) message via aumsg.in gateway.
  */
-export async function sendWhatsAppMessage({ to, message }) {
+export async function sendWhatsAppMessage({ to, message, documentUrl = null, filename = null }) {
   const normalizedPhone = normalizeWhatsAppPhone(to);
   if (!normalizedPhone) {
     return {
@@ -99,9 +99,16 @@ export async function sendWhatsAppMessage({ to, message }) {
     number: normalizedPhone,
     to: normalizedPhone,
     phone: normalizedPhone,
-    type: 'text',
+    type: documentUrl ? 'media' : 'text',
     message,
     text: { body: message },
+    ...(documentUrl
+      ? {
+          media_url: documentUrl,
+          document: { link: documentUrl, filename: filename || 'document.pdf', caption: message },
+          filename: filename || 'document.pdf',
+        }
+      : {}),
     ...(instanceId ? { instance_id: instanceId, instanceId } : {}),
     ...(apiKey ? { access_token: apiKey, api_key: apiKey } : {}),
   };
@@ -223,5 +230,34 @@ export function formatCompanyReminderMessage(quotation) {
     `Please call the customer today to close the deal!`,
   ]
     .filter(Boolean)
+    .join('\n');
+}
+
+export function formatProformaWhatsAppMessage(proforma, companyName = 'Our Company', pdfUrl = null) {
+  const totalFormatted = parseFloat(proforma.amount || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const advanceFormatted = parseFloat(proforma.advanceRequired || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  return [
+    `Hello *${proforma.customer}*,`,
+    ``,
+    `Greetings from *${companyName}*!`,
+    `Please find attached your *Proforma Invoice (PI)* details:`,
+    ``,
+    `🧾 *PI Number:* ${proforma.invoiceNo}`,
+    proforma.quotationNo ? `📄 *Quote Ref:* ${proforma.quotationNo}` : null,
+    `💰 *Total Amount (Incl. GST):* ₹${totalFormatted}`,
+    `💳 *Advance Required:* ₹${advanceFormatted}`,
+    proforma.paymentTerms ? `📌 *Payment Terms:* ${proforma.paymentTerms}` : null,
+    pdfUrl ? `\n📥 *Download PI PDF:* ${pdfUrl}` : null,
+    ``,
+    `Kindly proceed with the advance payment to confirm your order.`,
+  ]
+    .filter((line) => line !== null)
     .join('\n');
 }
