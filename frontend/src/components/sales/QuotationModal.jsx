@@ -266,6 +266,62 @@ export default function QuotationModal({
           </div>
         </div>
 
+        <div className="resp-grid-2">
+          <div>
+            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem', color: '#1e293b' }}>
+              Customer WhatsApp Number
+            </label>
+            <input
+              type="tel"
+              placeholder="e.g. 9876543210"
+              value={quoteForm.customerPhone || ''}
+              onChange={(e) => setQuoteForm({ ...quoteForm, customerPhone: e.target.value })}
+              style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+            />
+          </div>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+              <label style={{ fontSize: '0.82rem', fontWeight: 700, color: '#1e293b' }}>
+                Confirmation / Follow-up Date
+              </label>
+              <div style={{ display: 'flex', gap: '0.35rem' }}>
+                {[5, 7].map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() + days);
+                      setQuoteForm({ ...quoteForm, followUpDate: d.toISOString().slice(0, 10) });
+                    }}
+                    style={{
+                      padding: '2px 7px',
+                      borderRadius: '4px',
+                      border: '1px solid #d8b4fe',
+                      background: '#faf5ff',
+                      color: '#7c3aed',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    +{days} Days
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="date"
+              value={quoteForm.followUpDate || ''}
+              onChange={(e) => setQuoteForm({ ...quoteForm, followUpDate: e.target.value })}
+              style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+            />
+            <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '3px' }}>
+              Auto WhatsApp reminders: Customer (2d before, 1d before &amp; same day) + Company alert on same day.
+            </div>
+          </div>
+        </div>
+
         <div className="resp-grid-split">
           <div>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem', color: '#1e293b' }}>
@@ -315,6 +371,26 @@ export default function QuotationModal({
             }}
           >
             {isSavingQuote ? 'Saving...' : 'Generate Quotation'}
+          </button>
+          <button
+            type="button"
+            disabled={isSavingQuote}
+            onClick={(e) => handleCreateQuote(e, true)}
+            style={{
+              padding: '0.65rem 1.4rem',
+              borderRadius: '8px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #16a34a, #15803d)',
+              color: '#ffffff',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(22, 163, 74, 0.3)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+            }}
+          >
+            <span>💬</span> {isSavingQuote ? 'Sending...' : 'Generate & Send on WhatsApp'}
           </button>
         </div>
       </form>

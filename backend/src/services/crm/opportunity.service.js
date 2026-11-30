@@ -55,6 +55,7 @@ export const opportunityService = {
         companyName: data.companyName?.trim() || 'General Opportunity',
         stage,
         value: val !== null && !isNaN(val) ? val : null,
+        requirements: data.requirements ? data.requirements.trim() : null,
         expectedCloseDate: data.expectedCloseDate ? new Date(data.expectedCloseDate) : null,
         probability: data.probability?.trim() || (stage === 'WON' ? '100%' : stage === 'LOST' ? '0%' : '50%'),
       },
@@ -67,23 +68,24 @@ export const opportunityService = {
     });
     if (!existing) throw coreError('Opportunity not found.', 404);
 
+    if (existing.stage === 'WON' || existing.stage === 'LOST') {
+      throw coreError(`This deal is already closed as ${existing.stage} and is read-only.`, 400);
+    }
+
     const updateData = {};
     if (data.stage) {
       const targetStage = data.stage.trim().toUpperCase();
       if (!VALID_STAGES.includes(targetStage)) {
         throw coreError(`Invalid stage "${data.stage}". Valid stages: ${VALID_STAGES.join(', ')}`);
       }
-      if (targetStage === 'LOST' && !data.lossReason && !data.reason && !existing.title.includes('[LOST]')) {
-        // Enforce loss reason or accept reason in request
-        if (!data.lossReason && !data.reason) {
-          throw coreError('A reason is mandatory when marking a deal as LOST.');
-        }
-      }
       updateData.stage = targetStage;
       if (targetStage === 'WON' && !data.probability) updateData.probability = '100%';
       if (targetStage === 'LOST' && !data.probability) updateData.probability = '0%';
     }
     if (data.title) updateData.title = data.title.trim();
+    if (data.requirements !== undefined) {
+      updateData.requirements = data.requirements ? String(data.requirements).trim() : null;
+    }
     if (data.probability) updateData.probability = data.probability.trim();
     if (data.expectedCloseDate) {
       updateData.expectedCloseDate = new Date(data.expectedCloseDate);

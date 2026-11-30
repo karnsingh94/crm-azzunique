@@ -3,6 +3,7 @@ import env from './config/env.js';
 import prisma from './config/prisma.js';
 import logger from './utils/logger.js';
 import { startIntegrationWorker, stopIntegrationWorker } from './workers/integrationJob.worker.js';
+import { startQuotationReminderWorker, stopQuotationReminderWorker } from './workers/quotationReminder.worker.js';
 
 let server = null;
 
@@ -17,6 +18,7 @@ export function startServer() {
 
     // Start background integration job worker
     startIntegrationWorker();
+    startQuotationReminderWorker();
   });
 
   server.on('error', (err) => {
@@ -35,6 +37,7 @@ export async function gracefulShutdown(signal) {
 
   // Stop background worker
   stopIntegrationWorker();
+  stopQuotationReminderWorker();
 
   if (server) {
     server.close(async () => {

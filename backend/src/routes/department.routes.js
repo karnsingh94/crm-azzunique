@@ -91,6 +91,7 @@ router.post('/companies/:companyId/sales/quotations/:quoteId/convert-to-proforma
 router.post('/companies/:companyId/sales/quotations/:quoteId/convert-to-order', validateSubModuleAccess('sales_quotations'), crmCoreController.convertQuotationToOrder);
 router.post('/companies/:companyId/sales/quotations/:quoteId/submit-approval', validateSubModuleAccess('sales_quotations'), crmCoreController.submitQuotationApproval);
 router.post('/companies/:companyId/sales/quotations/:quoteId/revise', validateSubModuleAccess('sales_quotations'), crmCoreController.reviseQuotation);
+router.post('/companies/:companyId/sales/quotations/:quoteId/send-whatsapp', validateSubModuleAccess('sales_quotations'), crmCoreController.sendQuotationWhatsApp);
 router.delete('/companies/:companyId/sales/quotations/:quoteId', validateSubModuleAccess('sales_quotations'), crmCoreController.removeQuotation);
 
 // ==================== SALES PROFORMA ====================

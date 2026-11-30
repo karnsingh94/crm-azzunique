@@ -33,6 +33,7 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
   const isCompanyAdmin = currentUser?.role === 'COMPANY_ADMIN' || currentUser?.role === 'SUPER_ADMIN' || currentUser?.isCompanyAdmin === true;
   const customerParam = searchParams ? searchParams.get('customer') : null;
   const opportunityIdParam = searchParams ? searchParams.get('opportunityId') : null;
+  const quoteIdParam = searchParams ? searchParams.get('quoteId') : null;
 
   // Route map for Sales tabs
   const TAB_ROUTES = {
@@ -65,18 +66,23 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
   useEffect(() => {
     if (customerParam) {
       if (pathname.includes('/sales/quotations')) {
-        setQuoteForm((prev) => ({
-          ...prev,
-          customer: customerParam,
-          opportunityId: opportunityIdParam || prev.opportunityId,
-        }));
-        setShowAddQuoteModal(true);
+        if (quoteIdParam) {
+          setSearchQuery(customerParam);
+          setShowAddQuoteModal(false);
+        } else {
+          setQuoteForm((prev) => ({
+            ...prev,
+            customer: customerParam,
+            opportunityId: opportunityIdParam || prev.opportunityId,
+          }));
+          setShowAddQuoteModal(true);
+        }
       } else if (pathname.includes('/sales/orders')) {
         setOrderForm((prev) => ({ ...prev, customer: customerParam }));
         setShowAddOrderModal(true);
       }
     }
-  }, [customerParam, opportunityIdParam, pathname]);
+  }, [customerParam, opportunityIdParam, quoteIdParam, pathname]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -263,13 +269,16 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
   const [isLoadingQuotes, setIsLoadingQuotes] = useState(false);
   const [showAddQuoteModal, setShowAddQuoteModal] = useState(false);
   const [isSavingQuote, setIsSavingQuote] = useState(false);
+  const [sendingWhatsAppId, setSendingWhatsAppId] = useState(null);
   const [quoteForm, setQuoteForm] = useState({
     customer: '',
+    customerPhone: '',
     title: '',
     items: [createEmptyLineItem()],
     notes: '',
     amount: '',
     validUntil: '',
+    followUpDate: '',
     status: 'DRAFT',
   });
 
@@ -349,23 +358,56 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
     loadQuotes();
   }, [activeCompany?.id]);
 
-  const handleCreateQuote = async (e) => {
-    e.preventDefault();
+  const handleCreateQuote = async (e, sendWhatsApp = false) => {
+    if (e?.preventDefault) e.preventDefault();
     if (!quoteForm.customer || !quoteForm.amount) {
       showToast('Validation Error', 'Client name and quotation value are required', 'danger');
       return;
     }
     setIsSavingQuote(true);
     try {
-      const res = await api.post(`/companies/${activeCompany.id}/sales/quotations`, quoteForm);
-      setQuotes([res.data, ...quotes]);
+      const payload = { ...quoteForm, sendWhatsApp };
+      const res = await api.post(`/companies/${activeCompany.id}/sales/quotations`, payload);
+      const createdQuote = res.data?.data || res.data;
+      setQuotes([createdQuote, ...quotes]);
       setShowAddQuoteModal(false);
-      setQuoteForm({ customer: '', title: '', items: [createEmptyLineItem()], notes: '', amount: '', validUntil: '', status: 'DRAFT' });
-      showToast('Quotation Created! 📄', `Quote ${res.data.quoteNo} saved with itemized line items.`, 'success');
+      setQuoteForm({ customer: '', customerPhone: '', title: '', items: [createEmptyLineItem()], notes: '', amount: '', validUntil: '', followUpDate: '', status: 'DRAFT' });
+      if (sendWhatsApp) {
+        if (res.whatsapp?.sent) {
+          showToast('Quotation Sent on WhatsApp! 💬', `Quote ${createdQuote.quoteNo} generated & sent to ${res.whatsapp.phone}.`, 'success');
+        } else {
+          showToast('Quotation Created (WhatsApp Pending)', res.whatsapp?.reason || `Quote ${createdQuote.quoteNo} saved, but WhatsApp delivery needs configuration.`, 'warning');
+        }
+      } else {
+        showToast('Quotation Created! 📄', `Quote ${createdQuote.quoteNo} saved with itemized line items.`, 'success');
+      }
     } catch (err) {
       showToast('Error', err.message || 'Could not create quotation.', 'danger');
     } finally {
       setIsSavingQuote(false);
+    }
+  };
+
+  const handleSendQuoteWhatsApp = async (quote) => {
+    let phone = quote.customerPhone;
+    if (!phone && typeof window !== 'undefined') {
+      phone = window.prompt(`Enter WhatsApp number for ${quote.customer} (e.g. 9876543210):`, '');
+      if (!phone || !phone.trim()) return;
+    }
+    setSendingWhatsAppId(quote.id);
+    try {
+      const res = await api.post(`/companies/${activeCompany.id}/sales/quotations/${quote.id}/send-whatsapp`, {
+        phone: phone?.trim() || undefined,
+      });
+      const updated = res.data?.data || res.data;
+      if (updated?.id) {
+        setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+      }
+      showToast('Sent on WhatsApp! 💬', `Quotation ${quote.quoteNo} sent to ${res.whatsapp?.phone || phone}.`, 'success');
+    } catch (err) {
+      showToast('WhatsApp Send Failed', err.message || 'Could not send quotation on WhatsApp.', 'danger');
+    } finally {
+      setSendingWhatsAppId(null);
     }
   };
 
@@ -1480,6 +1522,11 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
                             📝 {q.notes}
                           </div>
                         )}
+                        {q.followUpDate && (
+                          <div style={{ fontSize: '0.7rem', color: '#0369a1', fontWeight: 600, marginTop: '2px' }}>
+                            🗓️ Confirm By: {formatDate(q.followUpDate)} {q.whatsappSentAt ? '• 💬 WA Sent' : ''}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
                         {q.customer}
@@ -1539,6 +1586,24 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
                       </td>
                       <td style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            disabled={sendingWhatsAppId === q.id}
+                            onClick={() => handleSendQuoteWhatsApp(q)}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '6px',
+                              background: q.whatsappSentAt ? '#ecfdf5' : 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                              color: q.whatsappSentAt ? '#047857' : '#ffffff',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              border: q.whatsappSentAt ? '1px solid #a7f3d0' : 'none',
+                              cursor: 'pointer',
+                            }}
+                            title={q.whatsappSentAt ? 'Resend quotation via WhatsApp' : 'Send quotation directly on WhatsApp'}
+                          >
+                            {sendingWhatsAppId === q.id ? '⏳ Sending...' : q.whatsappSentAt ? '💬 Resend WA' : '💬 WhatsApp'}
+                          </button>
                           {q.status === 'DRAFT' && (
                             <button
                               type="button"

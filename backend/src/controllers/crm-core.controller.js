@@ -78,6 +78,7 @@ export const crmCoreController = {
   convertQuotationToOrder: quotationController.convertToOrder,
   submitQuotationApproval: quotationController.submitForApproval,
   reviseQuotation: quotationController.revise,
+  sendQuotationWhatsApp: quotationController.sendWhatsApp,
   removeQuotation: quotationController.remove,
 
   // Sales Proforma delegation

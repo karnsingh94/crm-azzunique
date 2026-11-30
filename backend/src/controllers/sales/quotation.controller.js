@@ -20,8 +20,22 @@ export const quotationController = {
 
   async create(req, res, next) {
     try {
-      const data = await quotationService.createQuotation(String(req.params.companyId), req.body || {});
-      res.status(201).json({ success: true, data });
+      const data = await quotationService.createQuotation(String(req.params.companyId), req.body || {}, req.user || {});
+      let whatsapp = null;
+      if (req.body?.sendWhatsApp && data?.id) {
+        try {
+          const waRes = await quotationService.sendQuotationWhatsApp(
+            String(req.params.companyId),
+            data.id,
+            req.body?.customerPhone || null,
+            req.user || {}
+          );
+          whatsapp = waRes.whatsapp;
+        } catch (waErr) {
+          whatsapp = { sent: false, reason: waErr.message };
+        }
+      }
+      res.status(201).json({ success: true, data, whatsapp });
     } catch (err) { respondError(err, res, next); }
   },
 
@@ -84,6 +98,18 @@ export const quotationController = {
         req.user || {}
       );
       res.status(201).json({ success: true, data });
+    } catch (err) { respondError(err, res, next); }
+  },
+
+  async sendWhatsApp(req, res, next) {
+    try {
+      const result = await quotationService.sendQuotationWhatsApp(
+        String(req.params.companyId),
+        String(req.params.quoteId),
+        req.body?.phone || req.body?.customerPhone || null,
+        req.user || {}
+      );
+      res.json({ success: true, data: result.quotation, whatsapp: result.whatsapp });
     } catch (err) { respondError(err, res, next); }
   },
 };

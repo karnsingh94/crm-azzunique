@@ -1,0 +1,227 @@
+import logger from '../utils/logger.js';
+
+let cachedAuthToken = null;
+let cachedTokenExpiresAt = 0;
+
+/**
+ * Normalize phone numbers for WhatsApp delivery (defaults 10-digit numbers to India +91).
+ */
+export function normalizeWhatsAppPhone(phone) {
+  if (!phone) return null;
+  const digits = String(phone).replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+  return digits;
+}
+
+/**
+ * Authenticate against aumsg.in if email & password are provided without a static API key.
+ */
+async function getAuthToken() {
+  const staticKey = process.env.WHATSAPP_API_KEY?.trim();
+  if (staticKey) return staticKey;
+
+  if (cachedAuthToken && Date.now() < cachedTokenExpiresAt) {
+    return cachedAuthToken;
+  }
+
+  const baseUrl = (process.env.WHATSAPP_API_BASE_URL || 'https://aumsg.in').replace(/\/+$/, '');
+  const email = process.env.WHATSAPP_EMAIL?.trim();
+  const password = process.env.WHATSAPP_PASSWORD?.trim();
+
+  if (!email || !password) {
+    return null;
+  }
+
+  const loginEndpoints = ['/api/auth/login', '/api/login', '/api/v1/auth/login'];
+  for (const endpoint of loginEndpoints) {
+    try {
+      const res = await fetch(`${baseUrl}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const token =
+        data?.token ||
+        data?.access_token ||
+        data?.api_key ||
+        data?.data?.token ||
+        data?.data?.access_token ||
+        data?.data?.api_key;
+      if (token) {
+        cachedAuthToken = token;
+        cachedTokenExpiresAt = Date.now() + 50 * 60 * 1000;
+        return token;
+      }
+    } catch {
+      // Try next candidate login route
+    }
+  }
+  return null;
+}
+
+/**
+ * Send a WhatsApp text message via aumsg.in gateway.
+ */
+export async function sendWhatsAppMessage({ to, message }) {
+  const normalizedPhone = normalizeWhatsAppPhone(to);
+  if (!normalizedPhone) {
+    return {
+      sent: false,
+      reason: 'Customer WhatsApp phone number is missing or invalid.',
+    };
+  }
+
+  const baseUrl = (process.env.WHATSAPP_API_BASE_URL || 'https://aumsg.in').replace(/\/+$/, '');
+  const sendUrl = process.env.WHATSAPP_SEND_URL?.trim() || `${baseUrl}/api/send`;
+  const instanceId = process.env.WHATSAPP_INSTANCE_ID?.trim() || undefined;
+  const apiKey = await getAuthToken();
+
+  if (!apiKey && !process.env.WHATSAPP_PASSWORD?.trim()) {
+    return {
+      sent: false,
+      reason: 'WhatsApp credentials not configured. Please set WHATSAPP_PASSWORD or WHATSAPP_API_KEY in backend/.env.',
+    };
+  }
+
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
+  const payload = {
+    number: normalizedPhone,
+    to: normalizedPhone,
+    phone: normalizedPhone,
+    type: 'text',
+    message,
+    text: { body: message },
+    ...(instanceId ? { instance_id: instanceId, instanceId } : {}),
+    ...(apiKey ? { access_token: apiKey, api_key: apiKey } : {}),
+  };
+
+  try {
+    const response = await fetch(sendUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const errMsg = data?.message || data?.error || `HTTP ${response.status}`;
+      logger.warn(`[WhatsApp] Failed to send to ${normalizedPhone}: ${errMsg}`);
+      return { sent: false, reason: `WhatsApp gateway error: ${errMsg}` };
+    }
+
+    logger.info(`[WhatsApp] Sent message to ${normalizedPhone} via ${sendUrl}`);
+    return {
+      sent: true,
+      phone: normalizedPhone,
+      response: data,
+    };
+  } catch (err) {
+    logger.error(`[WhatsApp] Network error sending to ${normalizedPhone}: ${err.message}`);
+    return {
+      sent: false,
+      reason: `WhatsApp connection failed: ${err.message}`,
+    };
+  }
+}
+
+export function formatQuotationWhatsAppMessage(quotation, companyName = 'Our Company') {
+  const amountFormatted = parseFloat(quotation.amount || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  const itemsLines = Array.isArray(quotation.items) && quotation.items.length > 0
+    ? quotation.items
+        .map((it, idx) => `${idx + 1}. ${it.item || 'Item'} (Qty: ${it.qty || 1})`)
+        .join('\n')
+    : 'As per agreed specifications';
+
+  const validDate = quotation.validUntil
+    ? new Date(quotation.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
+
+  const followUp = quotation.followUpDate
+    ? new Date(quotation.followUpDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
+
+  return [
+    `Hello *${quotation.customer}*,`,
+    ``,
+    `Greetings from *${companyName}*!`,
+    `Please find your Quotation details below:`,
+    ``,
+    `📄 *Quote No:* ${quotation.quoteNo}`,
+    `📝 *Title:* ${quotation.title}`,
+    `💰 *Total Amount (Incl. GST):* ₹${amountFormatted}`,
+    validDate ? `📅 *Valid Until:* ${validDate}` : null,
+    followUp ? `🗓️ *Confirmation Date:* ${followUp}` : null,
+    ``,
+    `📦 *Items:*`,
+    itemsLines,
+    ``,
+    quotation.notes ? `📌 *Terms & Notes:* ${quotation.notes}` : null,
+    ``,
+    `Kindly review and confirm at your convenience. Feel free to reply if you have any questions!`,
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+}
+
+export function formatCustomerReminderMessage(quotation, companyName = 'Our Company', daysRemaining = 0) {
+  const amountFormatted = parseFloat(quotation.amount || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const followUpStr = quotation.followUpDate
+    ? new Date(quotation.followUpDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : 'Today';
+
+  const timingText =
+    daysRemaining === 2
+      ? `Your confirmation date is in *2 days* (${followUpStr}).`
+      : daysRemaining === 1
+      ? `Your confirmation date is *tomorrow* (${followUpStr}).`
+      : `Today (${followUpStr}) is your scheduled confirmation date.`;
+
+  return [
+    `Hello *${quotation.customer}*,`,
+    ``,
+    `Friendly reminder from *${companyName}* regarding Quotation *${quotation.quoteNo}* (${quotation.title}).`,
+    `💰 *Quoted Value:* ₹${amountFormatted}`,
+    `🗓️ ${timingText}`,
+    ``,
+    `Please let us know your confirmation or if you need any updates on pricing/delivery. We are happy to assist!`,
+  ].join('\n');
+}
+
+export function formatCompanyReminderMessage(quotation) {
+  const amountFormatted = parseFloat(quotation.amount || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return [
+    `🔔 *Team Follow-Up Reminder (Today)*`,
+    `Client *${quotation.customer}* scheduled confirmation for *TODAY*!`,
+    ``,
+    `📄 *Quote No:* ${quotation.quoteNo}`,
+    `📝 *Title:* ${quotation.title}`,
+    `💰 *Amount:* ₹${amountFormatted}`,
+    quotation.customerPhone ? `📞 *Phone:* ${quotation.customerPhone}` : null,
+    quotation.preparedByName ? `👤 *Assigned Rep:* ${quotation.preparedByName}` : null,
+    ``,
+    `Please call the customer today to close the deal!`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

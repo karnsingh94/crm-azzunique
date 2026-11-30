@@ -13,10 +13,13 @@ export default function OpportunityWorkspaceModal({
   handleUpdateOpportunityDetails,
   isUpdatingOpportunity,
   canCreateQuotation = false,
+  existingQuotation = null,
 }) {
   if (!viewingOpportunity) return null;
 
-  const currentStage = manageOppForm?.stage || viewingOpportunity?.stage;
+  const isFinalized = viewingOpportunity?.stage === 'WON' || viewingOpportunity?.stage === 'LOST';
+  const currentStage = isFinalized ? viewingOpportunity.stage : (manageOppForm?.stage || viewingOpportunity?.stage);
+  const hasProposal = Boolean(existingQuotation) || ['PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'].includes(viewingOpportunity?.stage);
 
   return (
     <Modal
@@ -54,10 +57,33 @@ export default function OpportunityWorkspaceModal({
           </div>
         </div>
 
+        {/* Read-only lock banner for WON / LOST */}
+        {isFinalized && (
+          <div
+            style={{
+              padding: '0.75rem 1rem',
+              borderRadius: '8px',
+              background: viewingOpportunity.stage === 'WON' ? '#ecfdf5' : '#fef2f2',
+              border: `1px solid ${viewingOpportunity.stage === 'WON' ? '#a7f3d0' : '#fecaca'}`,
+              color: viewingOpportunity.stage === 'WON' ? '#065f46' : '#991b1b',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+            }}
+          >
+            <span>🔒</span>
+            <span>
+              This deal is finalized as <strong>{viewingOpportunity.stage}</strong>. It is now Read-Only and cannot be modified again.
+            </span>
+          </div>
+        )}
+
         {/* Interactive Visual Pipeline Stage Stepper */}
         <div>
           <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Pipeline Progress Stage (Click to Advance Deal)
+            {isFinalized ? 'Pipeline Final Stage (Locked)' : 'Pipeline Progress Stage (Click to Advance Deal)'}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.5rem' }}>
             {[
@@ -68,11 +94,14 @@ export default function OpportunityWorkspaceModal({
               { stage: 'LOST', label: '5. Closed Lost', desc: 'Deal Dropped', color: '#dc2626', prob: '0%' },
             ].map((st) => {
               const isActive = currentStage === st.stage;
+              const isStageLocked = isFinalized || (hasProposal && st.stage === 'DISCOVERY');
               return (
                 <button
                   key={st.stage}
                   type="button"
+                  disabled={isStageLocked}
                   onClick={() => {
+                    if (isStageLocked) return;
                     setManageOppForm((prev) => ({
                       ...prev,
                       stage: st.stage,
@@ -83,8 +112,9 @@ export default function OpportunityWorkspaceModal({
                     padding: '0.75rem 0.5rem',
                     borderRadius: '8px',
                     border: isActive ? `2px solid ${st.color}` : '1px solid #e2e8f0',
-                    background: isActive ? `${st.color}15` : '#ffffff',
-                    cursor: 'pointer',
+                    background: isActive ? `${st.color}15` : isStageLocked ? '#f8fafc' : '#ffffff',
+                    cursor: isStageLocked ? 'not-allowed' : 'pointer',
+                    opacity: isStageLocked && !isActive ? 0.6 : 1,
                     textAlign: 'center',
                     transition: 'all 0.15s ease',
                   }}
@@ -142,6 +172,7 @@ export default function OpportunityWorkspaceModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (isFinalized) return;
             handleUpdateOpportunityDetails();
           }}
           style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
@@ -153,9 +184,42 @@ export default function OpportunityWorkspaceModal({
             <input
               type="text"
               required
+              disabled={isFinalized}
               value={manageOppForm.title}
               onChange={(e) => setManageOppForm({ ...manageOppForm, title: e.target.value })}
-              style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+              style={{
+                width: '100%',
+                padding: '0.6rem 0.85rem',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.85rem',
+                background: isFinalized ? '#f8fafc' : '#ffffff',
+                color: isFinalized ? '#64748b' : '#0f172a',
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.35rem', color: '#334155' }}>
+              Requirements &amp; Discovery Notes
+            </label>
+            <textarea
+              rows={3}
+              disabled={isFinalized}
+              placeholder="Write client specifications, quantity, budget, timeline, and discussion details..."
+              value={manageOppForm.requirements || ''}
+              onChange={(e) => setManageOppForm({ ...manageOppForm, requirements: e.target.value })}
+              style={{
+                width: '100%',
+                padding: '0.6rem 0.85rem',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.85rem',
+                resize: 'vertical',
+                background: isFinalized ? '#f8fafc' : '#ffffff',
+                color: isFinalized ? '#64748b' : '#0f172a',
+                fontFamily: 'inherit',
+              }}
             />
           </div>
 
@@ -166,10 +230,19 @@ export default function OpportunityWorkspaceModal({
               </label>
               <input
                 type="text"
+                disabled={isFinalized}
                 placeholder="e.g. ₹ 8,50,000"
                 value={manageOppForm.value}
                 onChange={(e) => setManageOppForm({ ...manageOppForm, value: e.target.value })}
-                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 0.85rem',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.85rem',
+                  background: isFinalized ? '#f8fafc' : '#ffffff',
+                  color: isFinalized ? '#64748b' : '#0f172a',
+                }}
               />
             </div>
 
@@ -178,9 +251,18 @@ export default function OpportunityWorkspaceModal({
                 Win Probability
               </label>
               <select
+                disabled={isFinalized}
                 value={manageOppForm.probability}
                 onChange={(e) => setManageOppForm({ ...manageOppForm, probability: e.target.value })}
-                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.85rem' }}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 0.85rem',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  background: isFinalized ? '#f8fafc' : '#ffffff',
+                  color: isFinalized ? '#64748b' : '#0f172a',
+                  fontSize: '0.85rem',
+                }}
               >
                 <option value="25%">25% (Early Stage)</option>
                 <option value="50%">50% (Proposal Active)</option>
@@ -197,12 +279,65 @@ export default function OpportunityWorkspaceModal({
               </label>
               <input
                 type="date"
+                disabled={isFinalized}
                 value={manageOppForm.expectedCloseDate}
                 onChange={(e) => setManageOppForm({ ...manageOppForm, expectedCloseDate: e.target.value })}
-                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 0.85rem',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.85rem',
+                  background: isFinalized ? '#f8fafc' : '#ffffff',
+                  color: isFinalized ? '#64748b' : '#0f172a',
+                }}
               />
             </div>
           </div>
+
+          {/* Existing Proposal / Quotation Status Box */}
+          {existingQuotation && (
+            <div
+              style={{
+                padding: '0.75rem 1rem',
+                borderRadius: '8px',
+                background: '#f5f3ff',
+                border: '1px solid #ddd6fe',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.5rem',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#5b21b6' }}>
+                  📄 Proposal Issued: {existingQuotation.quoteNo} ({existingQuotation.status})
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#6d28d9', marginTop: '2px' }}>
+                  {existingQuotation.title} • Amount: ₹ {parseFloat(existingQuotation.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <Link
+                href={`/sales/quotations?customer=${encodeURIComponent(viewingOpportunity.companyName)}&opportunityId=${encodeURIComponent(viewingOpportunity.id)}&quoteId=${encodeURIComponent(existingQuotation.id)}`}
+                prefetch={false}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  padding: '0.45rem 0.85rem',
+                  borderRadius: '6px',
+                  background: '#7c3aed',
+                  color: '#ffffff',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                }}
+              >
+                <span>👁️</span> {isFinalized ? 'View Proposal ↗' : 'View / Update & Send ↗'}
+              </Link>
+            </div>
+          )}
 
           {/* Action buttons row */}
           <div
@@ -218,7 +353,7 @@ export default function OpportunityWorkspaceModal({
             }}
           >
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {canCreateQuotation && (
+              {canCreateQuotation && !existingQuotation && !isFinalized && (
                 <Link
                   href={`/sales/quotations?customer=${encodeURIComponent(viewingOpportunity.companyName)}&opportunityId=${encodeURIComponent(viewingOpportunity.id)}`}
                   prefetch={false}
@@ -240,44 +375,44 @@ export default function OpportunityWorkspaceModal({
                 </Link>
               )}
 
-              {manageOppForm.stage !== 'WON' && (
-                <button
-                  type="button"
-                  disabled={isUpdatingOpportunity}
-                  onClick={() => handleUpdateOpportunityDetails('WON')}
-                  style={{
-                    padding: '0.55rem 0.95rem',
-                    borderRadius: '6px',
-                    background: '#16a34a',
-                    color: '#ffffff',
-                    border: 'none',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  🏆 Mark WON
-                </button>
-              )}
+              {!isFinalized && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isUpdatingOpportunity}
+                    onClick={() => handleUpdateOpportunityDetails('WON')}
+                    style={{
+                      padding: '0.55rem 0.95rem',
+                      borderRadius: '6px',
+                      background: '#16a34a',
+                      color: '#ffffff',
+                      border: 'none',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🏆 Mark WON
+                  </button>
 
-              {manageOppForm.stage !== 'LOST' && (
-                <button
-                  type="button"
-                  disabled={isUpdatingOpportunity}
-                  onClick={() => handleUpdateOpportunityDetails('LOST')}
-                  style={{
-                    padding: '0.55rem 0.95rem',
-                    borderRadius: '6px',
-                    background: '#ffffff',
-                    color: '#dc2626',
-                    border: '1px solid #fca5a5',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  ❌ Mark LOST
-                </button>
+                  <button
+                    type="button"
+                    disabled={isUpdatingOpportunity}
+                    onClick={() => handleUpdateOpportunityDetails('LOST')}
+                    style={{
+                      padding: '0.55rem 0.95rem',
+                      borderRadius: '6px',
+                      background: '#ffffff',
+                      color: '#dc2626',
+                      border: '1px solid #fca5a5',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ❌ Mark LOST
+                  </button>
+                </>
               )}
             </div>
 
@@ -297,21 +432,23 @@ export default function OpportunityWorkspaceModal({
               >
                 Close
               </button>
-              <button
-                type="submit"
-                disabled={isUpdatingOpportunity}
-                style={{
-                  padding: '0.6rem 1.4rem',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: '#7f22fe',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {isUpdatingOpportunity ? 'Saving...' : 'Save Deal Updates'}
-              </button>
+              {!isFinalized && (
+                <button
+                  type="submit"
+                  disabled={isUpdatingOpportunity}
+                  style={{
+                    padding: '0.6rem 1.4rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: '#7f22fe',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isUpdatingOpportunity ? 'Saving...' : 'Save Deal Updates'}
+                </button>
+              )}
             </div>
           </div>
         </form>

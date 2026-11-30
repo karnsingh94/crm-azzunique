@@ -2,6 +2,7 @@ import prisma from '../../config/prisma.js';
 import versionService from '../version.service.js';
 import approvalService from '../approval.service.js';
 import { auditService } from '../audit.service.js';
+import { sendWhatsAppMessage, formatQuotationWhatsAppMessage } from '../whatsapp.service.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -77,6 +78,33 @@ export const quotationService = {
     const preparedById = String(data.preparedById || currentUser.userId || currentUser.id || 'user');
     const preparedByName = data.preparedByName || currentUser.name || currentUser.organizationName || 'Sales Representative';
 
+    // Resolve customer phone if not explicitly passed
+    let resolvedPhone = data.customerPhone?.trim() || null;
+    if (!resolvedPhone) {
+      if (data.customerId) {
+        const cust = await prisma.crmCustomer.findFirst({
+          where: { id: String(data.customerId), companyId },
+          select: { phone: true },
+        });
+        if (cust?.phone) resolvedPhone = cust.phone;
+      }
+      if (!resolvedPhone) {
+        const custByName = await prisma.crmCustomer.findFirst({
+          where: { companyId, companyName: customer },
+          select: { phone: true },
+        });
+        if (custByName?.phone) resolvedPhone = custByName.phone;
+      }
+      if (!resolvedPhone) {
+        const lead = await prisma.lead.findFirst({
+          where: { companyId, OR: [{ company: customer }, { name: customer }] },
+          orderBy: { createdAt: 'desc' },
+          select: { phone: true },
+        });
+        if (lead?.phone) resolvedPhone = lead.phone;
+      }
+    }
+
     const quotation = await prisma.salesQuotation.create({
       data: {
         companyId,
@@ -93,6 +121,8 @@ export const quotationService = {
         preparedById,
         preparedByName,
         validUntil: data.validUntil ? new Date(data.validUntil) : null,
+        customerPhone: resolvedPhone,
+        followUpDate: data.followUpDate ? new Date(data.followUpDate) : null,
         status: data.status?.trim() || 'SENT',
         versionNumber: 1,
         isLocked: false,
@@ -452,6 +482,71 @@ export const quotationService = {
     if (!existing) throw coreError('Quotation not found.', 404);
     await prisma.salesQuotation.delete({ where: { id: quoteId } });
     return true;
+  },
+
+  async sendQuotationWhatsApp(companyId, quoteId, phoneOverride = null, currentUser = {}) {
+    const quote = await prisma.salesQuotation.findFirst({
+      where: { id: quoteId, companyId },
+      include: { clientAdmin: { select: { organizationName: true } } },
+    });
+    if (!quote) throw coreError('Quotation not found.', 404);
+
+    let targetPhone = phoneOverride?.trim() || quote.customerPhone || null;
+    if (!targetPhone && quote.customerId) {
+      const cust = await prisma.crmCustomer.findFirst({
+        where: { id: quote.customerId, companyId },
+        select: { phone: true },
+      });
+      if (cust?.phone) targetPhone = cust.phone;
+    }
+    if (!targetPhone) {
+      const custByName = await prisma.crmCustomer.findFirst({
+        where: { companyId, companyName: quote.customer },
+        select: { phone: true },
+      });
+      if (custByName?.phone) targetPhone = custByName.phone;
+    }
+    if (!targetPhone) {
+      const lead = await prisma.lead.findFirst({
+        where: { companyId, OR: [{ company: quote.customer }, { name: quote.customer }] },
+        orderBy: { createdAt: 'desc' },
+        select: { phone: true },
+      });
+      if (lead?.phone) targetPhone = lead.phone;
+    }
+
+    if (!targetPhone) {
+      throw coreError('Customer WhatsApp phone number is required to send quotation.', 400);
+    }
+
+    const companyName = quote.clientAdmin?.organizationName || 'AZZUNIQUE CRM';
+    const message = formatQuotationWhatsAppMessage(quote, companyName);
+    const whatsappResult = await sendWhatsAppMessage({ to: targetPhone, message });
+
+    if (!whatsappResult.sent) {
+      throw coreError(whatsappResult.reason || 'Failed to send quotation on WhatsApp.', 400);
+    }
+
+    const updatedQuote = await prisma.salesQuotation.update({
+      where: { id: quote.id },
+      data: {
+        customerPhone: whatsappResult.phone || targetPhone,
+        whatsappSentAt: new Date(),
+        status: quote.status === 'DRAFT' ? 'SENT' : quote.status,
+      },
+    });
+
+    await auditService.logAction({
+      companyId,
+      actor: currentUser,
+      action: 'SEND_QUOTATION_WHATSAPP',
+      entityType: 'SALES_QUOTATION',
+      entityId: quote.id,
+      afterState: { quoteNo: quote.quoteNo, phone: whatsappResult.phone },
+      reason: `Sent quotation ${quote.quoteNo} via WhatsApp to ${whatsappResult.phone}`,
+    });
+
+    return { quotation: updatedQuote, whatsapp: whatsappResult };
   },
 };
 

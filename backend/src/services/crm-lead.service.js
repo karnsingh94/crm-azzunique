@@ -262,6 +262,10 @@ export const crmLeadService = {
     const existing = await prisma.lead.findFirst({ where: { id: leadId, companyId } });
     if (!existing) throw leadError('Lead not found for this company.', 404);
 
+    if (existing.status === 'WON' || existing.status === 'LOST') {
+      throw leadError(`This lead is already finalized as ${existing.status} and cannot be modified.`, 400);
+    }
+
     const lead = await prisma.lead.update({
       where: { id: leadId },
       data: leadData,
@@ -343,6 +347,10 @@ export const crmLeadService = {
     const leadId = parseLeadId(id);
     const existing = await prisma.lead.findFirst({ where: { id: leadId, companyId } });
     if (!existing) throw leadError('Lead not found for this company.', 404);
+
+    if (existing.status === 'WON' || existing.status === 'LOST') {
+      throw leadError(`This lead is already finalized as ${existing.status} and cannot be modified.`, 400);
+    }
 
     const convertingUserId = String(currentUser.userId || currentUser.id || 'system');
     const convertingUserName = currentUser.name || currentUser.organizationName || 'Sales Representative';

@@ -1613,9 +1613,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
   const [showAddOpportunityModal, setShowAddOpportunityModal] = useState(false);
   const [isSavingOpportunity, setIsSavingOpportunity] = useState(false);
   const [viewingOpportunity, setViewingOpportunity] = useState(null);
+  const [opportunityQuotation, setOpportunityQuotation] = useState(null);
   const [isUpdatingOpportunity, setIsUpdatingOpportunity] = useState(false);
   const [manageOppForm, setManageOppForm] = useState({
     title: '',
+    requirements: '',
     stage: 'DISCOVERY',
     value: '',
     expectedCloseDate: '',
@@ -1668,22 +1670,44 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     setShowAddOpportunityModal(true);
   };
 
-  const handleOpenManageOpportunity = (opp) => {
+  const handleOpenManageOpportunity = async (opp) => {
     setViewingOpportunity(opp);
+    setOpportunityQuotation(null);
     const closeDate = opp.expectedCloseDate
       ? new Date(opp.expectedCloseDate).toISOString().slice(0, 10)
       : '';
     setManageOppForm({
       title: opp.title || '',
+      requirements: opp.requirements || '',
       stage: opp.stage || 'DISCOVERY',
       value: opp.value || '',
       expectedCloseDate: closeDate,
       probability: opp.probability || '50%',
     });
+
+    if (activeCompany?.id && opp.companyName) {
+      try {
+        const res = await api.get(`/companies/${activeCompany.id}/sales/quotations`, { noCache: true });
+        const quotes = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+        const match = quotes.find(
+          (q) =>
+            (q.customer || '').trim().toLowerCase() === (opp.companyName || '').trim().toLowerCase()
+        );
+        if (match) {
+          setOpportunityQuotation(match);
+        }
+      } catch {
+        // Ignore if user lacks sales permission or no quotes exist
+      }
+    }
   };
 
   const handleUpdateOpportunityDetails = async (customStage = null) => {
     if (!viewingOpportunity) return;
+    if (viewingOpportunity.stage === 'WON' || viewingOpportunity.stage === 'LOST') {
+      showToast('Read-Only Deal', `This deal is already finalized as ${viewingOpportunity.stage} and cannot be edited.`, 'warning');
+      return;
+    }
     setIsUpdatingOpportunity(true);
     const stageToSave = customStage || manageOppForm.stage;
     let probToSave = manageOppForm.probability;
@@ -1697,6 +1721,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     try {
       const payload = {
         title: manageOppForm.title,
+        requirements: manageOppForm.requirements,
         stage: stageToSave,
         value: manageOppForm.value,
         expectedCloseDate: manageOppForm.expectedCloseDate,
@@ -2549,6 +2574,24 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                   <span>🏢</span> Customer
                                 </button>
                               </div>
+                            ) : lead.status === 'LOST' ? (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.25rem',
+                                  padding: '0.35rem 0.65rem',
+                                  borderRadius: '6px',
+                                  background: '#fef2f2',
+                                  color: '#991b1b',
+                                  border: '1px solid #fecaca',
+                                  fontSize: '0.73rem',
+                                  fontWeight: 700,
+                                }}
+                                title="Lead is finalized as LOST (Read-Only)"
+                              >
+                                🔒 Closed (Lost)
+                              </span>
                             ) : (
                               <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
                                 <button
@@ -4949,6 +4992,23 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           💼 View Won Deal in Pipeline ➡️
                         </button>
                       )}
+                    </div>
+                  ) : viewingLead.status === 'LOST' ? (
+                    <div
+                      style={{
+                        padding: '0.45rem 0.95rem',
+                        borderRadius: '6px',
+                        background: '#fef2f2',
+                        color: '#991b1b',
+                        border: '1px solid #fecaca',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      <span>🔒</span> Lead Closed (Lost) — Read Only
                     </div>
                   ) : (
                     <>
@@ -7527,7 +7587,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       {/* ------------------------------------------------------------- */}
       <OpportunityWorkspaceModal
         isOpen={Boolean(viewingOpportunity)}
-        onClose={() => setViewingOpportunity(null)}
+        onClose={() => {
+          setViewingOpportunity(null);
+          setOpportunityQuotation(null);
+        }}
         viewingOpportunity={viewingOpportunity}
         manageOppForm={manageOppForm}
         setManageOppForm={setManageOppForm}
@@ -7535,6 +7598,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         handleUpdateOpportunityDetails={handleUpdateOpportunityDetails}
         isUpdatingOpportunity={isUpdatingOpportunity}
         canCreateQuotation={canPerformAction('sales')}
+        existingQuotation={opportunityQuotation}
       />
 
       {/* ------------------------------------------------------------- */}
