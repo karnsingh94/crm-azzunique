@@ -51,7 +51,7 @@ export default function LeadConversionModal({
     <Modal isOpen={isOpen} onClose={onClose} title="Convert Lead to Corporate Customer 🏢">
       <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <div style={{ padding: '0.75rem 1rem', background: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe', fontSize: '0.84rem', color: '#1e40af' }}>
-          <span>💡 <strong>Lead Conversion:</strong> Promotes this lead into an active Customer Account, creates a Deal Opportunity in <strong>Discovery</strong> stage, and links commercial history.</span>
+          <span>💡 <strong>Lead Conversion:</strong> Promotes this lead into an active Customer Account. Then you can convert Customer to Contact and Contact to Opportunity step-by-step.</span>
         </div>
 
         {/* Mode Selector */}

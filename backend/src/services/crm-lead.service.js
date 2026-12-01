@@ -271,41 +271,6 @@ export const crmLeadService = {
       data: leadData,
     });
 
-    let synchronizedOpportunity = null;
-    if (leadData.status === 'WON') {
-      const companyLookup = existing.company || existing.name;
-      const existingOpp = await prisma.crmOpportunity.findFirst({
-        where: {
-          companyId,
-          companyName: companyLookup,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-
-      if (existingOpp) {
-        synchronizedOpportunity = await prisma.crmOpportunity.update({
-          where: { id: existingOpp.id },
-          data: {
-            stage: 'WON',
-            probability: '100%',
-            value: existing.value !== null ? existing.value : existingOpp.value,
-          },
-        });
-      } else {
-        synchronizedOpportunity = await prisma.crmOpportunity.create({
-          data: {
-            companyId,
-            title: `${companyLookup} - Won Deal`,
-            companyName: companyLookup,
-            stage: 'WON',
-            probability: '100%',
-            value: existing.value !== null ? existing.value : 0,
-            expectedCloseDate: new Date(),
-          },
-        });
-      }
-    }
-
     // If assignedTo changed, notify the new assignee
     if (leadData.assignedTo && leadData.assignedTo !== existing.assignedTo) {
       await notificationService.createNotification({
@@ -330,11 +295,7 @@ export const crmLeadService = {
       });
     }
 
-    const formatted = formatLead(lead);
-    if (synchronizedOpportunity) {
-      formatted.opportunity = synchronizedOpportunity;
-    }
-    return formatted;
+    return formatLead(lead);
   },
 
   async remove(companyId, id) {
@@ -507,7 +468,7 @@ export const crmLeadService = {
       if (existingCust) {
         customer = existingCust;
       } else {
-        // 1. Create Customer
+        // 1. Create Customer only (Contact and Opportunity are converted step-by-step by user)
         customer = await prisma.crmCustomer.create({
           data: {
             companyId,
@@ -524,42 +485,8 @@ export const crmLeadService = {
           },
         });
       }
-
-      // 2. Ensure primary contact exists (avoid duplicates)
-      if (contactPerson) {
-        const existingContact = await prisma.crmContact.findFirst({
-          where: {
-            companyId,
-            OR: [
-              { customerId: customer.id },
-              ...(email ? [{ email }] : []),
-              ...(phone ? [{ phone }] : []),
-            ],
-          },
-        });
-        if (!existingContact) {
-          await prisma.crmContact.create({
-            data: {
-              companyId,
-              customerId: customer.id,
-              name: contactPerson,
-              companyName: customer.companyName,
-              role: 'Primary Contact',
-              designation: 'Key Stakeholder',
-              email: email || null,
-              phone: phone || null,
-              isPrimary: true,
-              isDecisionMaker: true,
-              communicationPreference: 'EMAIL',
-            },
-          });
-        }
-      }
     }
     const targetLeadStatus = markAsWon ? 'WON' : 'QUALIFIED';
-    const targetOppStage = markAsWon ? 'WON' : 'DISCOVERY';
-    const targetOppProb = markAsWon ? '100%' : '25%';
-
     // 3. Update lead status and record conversion audit data
     const updatedLead = await prisma.lead.update({
       where: { id: leadId },
@@ -587,65 +514,18 @@ export const crmLeadService = {
       },
     });
 
-    // 5. Synchronize or create Opportunity Deal
-    let opportunity = null;
-    if (data.opportunityId) {
-      opportunity = await prisma.crmOpportunity.update({
-        where: { id: String(data.opportunityId) },
-        data: {
-          companyName: customer.companyName,
-          stage: targetOppStage,
-          probability: targetOppProb,
-          value: existing.value !== null ? existing.value : undefined,
-        },
-      });
-    } else {
-      const existingOpp = await prisma.crmOpportunity.findFirst({
-        where: {
-          companyId,
-          OR: [
-            { companyName: customer.companyName },
-            { companyName: existing.company || existing.name },
-          ],
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-
-      if (existingOpp) {
-        opportunity = await prisma.crmOpportunity.update({
-          where: { id: existingOpp.id },
-          data: {
-            companyName: customer.companyName,
-            stage: markAsWon ? 'WON' : existingOpp.stage,
-            probability: markAsWon ? '100%' : existingOpp.probability,
-            value: existing.value !== null ? existing.value : existingOpp.value,
-          },
-        });
-      } else {
-        opportunity = await prisma.crmOpportunity.create({
-          data: {
-            companyId,
-            title: `${customer.companyName || existing.name} - ${markAsWon ? 'Won Deal' : 'Deal Opportunity'}`,
-            companyName: customer.companyName,
-            stage: targetOppStage,
-            probability: targetOppProb,
-            requirements: existing.requirements || null,
-            value: existing.value !== null ? existing.value : 0,
-            expectedCloseDate: new Date(),
-          },
-        });
-      }
-    }
-
-    // 6. Phase 1 Audit Log
+    // 5. Phase 1 Audit Log. Contacts and opportunities are created only from
+    // their own conversion actions, never as a side effect of lead conversion.
     await auditService.logAction({
       companyId,
       actor: currentUser,
       action: 'CONVERT_LEAD',
       entityType: 'LEAD',
       entityId: updatedLead.id,
-      afterState: { leadId: updatedLead.id, customerId: customer.id, status: 'WON' },
-      reason: `Converted lead into customer ${customer.companyName} and marked Deal as WON`,
+      afterState: { leadId: updatedLead.id, customerId: customer.id, status: targetLeadStatus },
+      reason: markAsWon
+        ? `Converted lead into customer ${customer.companyName} and marked lead as WON`
+        : `Converted lead into customer ${customer.companyName}`,
     });
 
     return {
@@ -664,7 +544,7 @@ export const crmLeadService = {
         status: customer.status,
         date: customer.createdAt.toISOString().slice(0, 10),
       },
-      opportunity,
+      opportunity: null,
     };
   },
 

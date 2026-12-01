@@ -82,27 +82,6 @@ export const customerService = {
       },
     });
 
-    // Create primary contact if contactPerson is specified
-    if (data.contactPerson?.trim()) {
-      await prisma.crmContact.create({
-        data: {
-          companyId,
-          customerId: customer.id,
-          name: data.contactPerson.trim(),
-          companyName: data.companyName.trim(),
-          role: 'Primary Contact',
-          designation: data.contactDesignation?.trim() || 'Key Decision Maker',
-          department: data.contactDepartment?.trim() || 'Commercial',
-          stakeholderType: 'DECISION_MAKER',
-          isPrimary: true,
-          isDecisionMaker: true,
-          communicationPreference: 'EMAIL',
-          email: data.email?.trim() || null,
-          phone: data.phone?.trim() || null,
-        },
-      });
-    }
-
     // Phase 1 Audit Log
     await auditService.logAction({
       companyId,

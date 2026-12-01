@@ -680,50 +680,6 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     }
   };
 
-  const handleQuickMarkWon = async (lead) => {
-    setUpdatingLeadId(lead.id);
-    try {
-      const res = await api.post(
-        `/companies/${activeCompany.id}/crm/leads/${lead.id}/convert`,
-        {
-          companyName: lead.company?.trim() || lead.name?.trim(),
-          contactPerson: lead.name,
-          email: lead.email,
-          phone: lead.phone,
-          industry: 'Technology & IT',
-          requirements: lead.requirements,
-          assignedTo: lead.assignedTo,
-          markAsWon: true,
-        }
-      );
-      const convertedLead = res.data?.data?.lead || { ...lead, status: 'WON' };
-      const createdCustomer = res.data?.data?.customer;
-      const createdOpp = res.data?.data?.opportunity;
-
-      setLeads((current) => current.map((l) => (l.id === lead.id ? convertedLead : l)));
-      if (createdCustomer) {
-        setCustomers((current) => [createdCustomer, ...current]);
-        if (createdCustomer.createdContact) {
-          setContacts((current) => [createdCustomer.createdContact, ...current]);
-        }
-      }
-      if (createdOpp) {
-        setOpportunities((current) => {
-          const exists = current.some((o) => o.id === createdOpp.id);
-          return exists ? current.map((o) => (o.id === createdOpp.id ? createdOpp : o)) : [createdOpp, ...current];
-        });
-      }
-      if (viewingLead && viewingLead.id === lead.id) {
-        setViewingLead(convertedLead);
-      }
-      showToast('Deal Won! 🏆', `Lead successfully won! Deal closed at 100% and customer record synchronized.`, 'success');
-    } catch (err) {
-      showToast('Error', err.message || 'Could not mark deal as won.', 'danger');
-    } finally {
-      setUpdatingLeadId(null);
-    }
-  };
-
   const handleApproveAndConvert = async (lead) => {
     await handleLeadStatusChange(lead.id, 'QUALIFIED');
     setViewingLead(null);
@@ -775,26 +731,17 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         payload
       );
 
-      const convertedLead = res.data?.data?.lead || { ...leadToConvert, status: payload.markAsWon ? 'WON' : 'QUALIFIED' };
-      const createdCustomer = res.data?.data?.customer;
-      const createdOpp = res.data?.data?.opportunity;
+      const convertedLead = res.data?.lead || res.data?.data?.lead || { ...leadToConvert, status: 'QUALIFIED', convertedCustomerId: res.data?.customer?.id || 'converted' };
+      const createdCustomer = res.data?.customer || res.data?.data?.customer;
 
-      // 1. Update lead in local state so status immediately displays WON
+      // 1. Update lead in local state
       setLeads((current) => current.map((l) => (l.id === leadToConvert.id ? convertedLead : l)));
 
-      // 2. Update customer state if returned
+      // 2. Update customer state if returned (avoid duplicates)
       if (createdCustomer) {
-        setCustomers((current) => [createdCustomer, ...current]);
-        if (createdCustomer.createdContact) {
-          setContacts((current) => [createdCustomer.createdContact, ...current]);
-        }
-      }
-
-      // 3. Update opportunities state so deal stage immediately displays WON
-      if (createdOpp) {
-        setOpportunities((current) => {
-          const exists = current.some((o) => o.id === createdOpp.id);
-          return exists ? current.map((o) => (o.id === createdOpp.id ? createdOpp : o)) : [createdOpp, ...current];
+        setCustomers((current) => {
+          const exists = current.some((c) => c.id === createdCustomer.id);
+          return exists ? current.map((c) => (c.id === createdCustomer.id ? createdCustomer : c)) : [createdCustomer, ...current];
         });
       }
 
@@ -807,7 +754,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
       showToast(
         'Lead Converted! 🏢',
-        `"${targetName}" linked to Customer account and added to Opportunity Pipeline (Discovery stage).`,
+        `"${targetName}" converted to Customer. Now you can convert it to Contact & Opportunity step-by-step.`,
         'success'
       );
 
@@ -1519,6 +1466,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
   const handleConvertCustomerToContact = (customer) => {
     setContactForm({
+      customerId: customer.id,
       name: customer.contactPerson || customer.companyName,
       companyName: customer.companyName,
       role: 'Primary Account Contact',
@@ -2558,9 +2506,17 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                       <td style={{ padding: '0.85rem 0.75rem 0.85rem 1.25rem', width: '36px' }} onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
+                          disabled={lead.status === 'WON' || lead.status === 'LOST'}
                           checked={selectedLeadIds.has(lead.id)}
                           onChange={() => toggleSelectLead(lead.id)}
-                          style={{ cursor: 'pointer', accentColor: '#dc2626', width: '15px', height: '15px' }}
+                          title={lead.status === 'WON' || lead.status === 'LOST' ? 'Finalized WON/LOST leads are locked' : 'Select lead'}
+                          style={{
+                            cursor: lead.status === 'WON' || lead.status === 'LOST' ? 'not-allowed' : 'pointer',
+                            accentColor: '#dc2626',
+                            width: '15px',
+                            height: '15px',
+                            opacity: lead.status === 'WON' || lead.status === 'LOST' ? 0.45 : 1,
+                          }}
                         />
                       </td>
                       <td style={{ padding: '0.85rem 1rem 0.85rem 0', whiteSpace: 'nowrap' }}>
@@ -2624,64 +2580,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           </button>
 
                           {canPerformAction('leads') && (
-                            (lead.status === 'WON' || lead.status === 'QUALIFIED' || Boolean(lead.convertedCustomerId)) ? (
-                              <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (canPerformAction('opportunities')) {
-                                      handleTabChange('opportunities');
-                                    } else {
-                                      setViewingLead(lead);
-                                    }
-                                  }}
-                                  title="Deal Won! Click to view deal in Opportunities pipeline"
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.25rem',
-                                    padding: '0.38rem 0.65rem',
-                                    borderRadius: '6px',
-                                    background: '#f0fdf4',
-                                    color: '#166534',
-                                    border: '1px solid #86efac',
-                                    fontSize: '0.75rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <span>🏆</span> Deal
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (canPerformAction('customers')) {
-                                      handleTabChange('customers');
-                                    } else {
-                                      setViewingLead(lead);
-                                    }
-                                  }}
-                                  title="Lead converted! Click to view in Customers tab"
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.25rem',
-                                    padding: '0.38rem 0.65rem',
-                                    borderRadius: '6px',
-                                    background: '#ecfdf5',
-                                    color: '#059669',
-                                    border: '1px solid #a7f3d0',
-                                    fontSize: '0.75rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <span>🏢</span> Customer
-                                </button>
-                              </div>
-                            ) : lead.status === 'LOST' ? (
+                            (lead.status === 'WON' || lead.status === 'LOST') ? (
                               <span
                                 style={{
                                   display: 'inline-flex',
@@ -2689,42 +2588,36 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                   gap: '0.25rem',
                                   padding: '0.35rem 0.65rem',
                                   borderRadius: '6px',
-                                  background: '#fef2f2',
-                                  color: '#991b1b',
-                                  border: '1px solid #fecaca',
+                                  background: lead.status === 'WON' ? '#ecfdf5' : '#fef2f2',
+                                  color: lead.status === 'WON' ? '#047857' : '#991b1b',
+                                  border: `1px solid ${lead.status === 'WON' ? '#a7f3d0' : '#fecaca'}`,
                                   fontSize: '0.73rem',
                                   fontWeight: 700,
                                 }}
-                                title="Lead is finalized as LOST (Read-Only)"
+                                title={`Lead is finalized as ${lead.status} (Read-Only)`}
                               >
-                                🔒 Closed (Lost)
+                                {lead.status === 'WON' ? '🏆 Won (Locked)' : '🔒 Lost (Locked)'}
+                              </span>
+                            ) : (lead.status === 'QUALIFIED' || Boolean(lead.convertedCustomerId) || Boolean(lead.convertedAt)) ? (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.25rem',
+                                  padding: '0.35rem 0.6rem',
+                                  borderRadius: '6px',
+                                  background: '#f0fdf4',
+                                  color: '#15803d',
+                                  border: '1px solid #bbf7d0',
+                                  fontSize: '0.73rem',
+                                  fontWeight: 700,
+                                }}
+                                title="Already converted to Customer"
+                              >
+                                ✓ Converted
                               </span>
                             ) : (
                               <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
-                                <button
-                                  type="button"
-                                  disabled={updatingLeadId === lead.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleQuickMarkWon(lead);
-                                  }}
-                                  title="Quick-mark deal as WON and close opportunity at 100%"
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.25rem',
-                                    padding: '0.38rem 0.65rem',
-                                    borderRadius: '6px',
-                                    background: '#ecfdf5',
-                                    color: '#059669',
-                                    border: '1px solid #a7f3d0',
-                                    fontSize: '0.75rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <span>🏆</span> Won
-                                </button>
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -2753,7 +2646,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             )
                           )}
 
-                          {canPerformAction('leads') ? (
+                          {canPerformAction('leads') && lead.status !== 'WON' && lead.status !== 'LOST' ? (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2773,9 +2666,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             >
                               Delete
                             </button>
-                          ) : (
+                          ) : !canPerformAction('leads') ? (
                             <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>🔒 View Only</span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -3331,7 +3224,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                 </button>
                               )}
 
-                              {/* Convert to Contact */}
+                              {/* Convert to Contact (hide once already in Contacts) */}
                               {canPerformAction('contacts') && (() => {
                                 const alreadyInContacts = (contacts || []).some(
                                   (c) =>
@@ -3339,30 +3232,27 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                     (cust.companyName && c.companyName?.trim().toLowerCase() === cust.companyName.trim().toLowerCase()) ||
                                     (cust.email && c.email?.trim().toLowerCase() === cust.email.trim().toLowerCase())
                                 );
+                                if (alreadyInContacts) return null;
                                 return (
                                   <button
                                     type="button"
-                                    disabled={alreadyInContacts}
-                                    onClick={() => {
-                                      if (!alreadyInContacts) handleConvertCustomerToContact(cust);
-                                    }}
-                                    title={alreadyInContacts ? 'Already saved in Contacts directory' : `Register ${cust.contactPerson || cust.companyName} as a Key Contact in directory`}
+                                    onClick={() => handleConvertCustomerToContact(cust)}
+                                    title={`Register ${cust.contactPerson || cust.companyName} as a Key Contact in directory`}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: '0.25rem',
                                       padding: '0.38rem 0.65rem',
                                       borderRadius: '6px',
-                                      background: alreadyInContacts ? '#f1f5f9' : '#eff6ff',
-                                      color: alreadyInContacts ? '#64748b' : '#1d4ed8',
-                                      border: alreadyInContacts ? '1px solid #cbd5e1' : '1px solid #bfdbfe',
+                                      background: '#eff6ff',
+                                      color: '#1d4ed8',
+                                      border: '1px solid #bfdbfe',
                                       fontSize: '0.75rem',
                                       fontWeight: 700,
-                                      cursor: alreadyInContacts ? 'not-allowed' : 'pointer',
-                                      opacity: alreadyInContacts ? 0.75 : 1,
+                                      cursor: 'pointer',
                                     }}
                                   >
-                                    <span>{alreadyInContacts ? '✓' : '👤'}</span> {alreadyInContacts ? 'In Contacts' : 'To Contact'}
+                                    <span>👤</span> To Contact
                                   </button>
                                 );
                               })()}
@@ -3803,38 +3693,35 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           {/* Actions Column */}
                           <td style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                              {/* Move to Deal Opportunity Pipeline */}
+                              {/* Move to Deal Opportunity Pipeline (hide once already in Pipeline) */}
                               {canPerformAction('opportunities') && (() => {
                                 const alreadyInPipeline = (opportunities || []).some(
                                   (o) =>
                                     (cnt.companyName && o.companyName?.trim().toLowerCase() === cnt.companyName.trim().toLowerCase()) ||
                                     (cnt.name && o.companyName?.trim().toLowerCase() === cnt.name.trim().toLowerCase())
                                 );
+                                if (alreadyInPipeline) return null;
                                 return (
                                   <button
                                     type="button"
-                                    disabled={alreadyInPipeline}
-                                    onClick={() => {
-                                      if (!alreadyInPipeline) handleConvertContactToOpportunity(cnt);
-                                    }}
-                                    title={alreadyInPipeline ? 'Already moved to Opportunities Pipeline' : `Promote ${cnt.name} (${cnt.companyName}) into Deal Opportunities Pipeline`}
+                                    onClick={() => handleConvertContactToOpportunity(cnt)}
+                                    title={`Promote ${cnt.name} (${cnt.companyName}) into Deal Opportunities Pipeline`}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: '0.28rem',
                                       padding: '0.36rem 0.72rem',
                                       borderRadius: '6px',
-                                      background: alreadyInPipeline ? '#f1f5f9' : '#7f22fe',
-                                      color: alreadyInPipeline ? '#64748b' : '#ffffff',
-                                      border: alreadyInPipeline ? '1px solid #cbd5e1' : 'none',
+                                      background: '#7f22fe',
+                                      color: '#ffffff',
+                                      border: 'none',
                                       fontSize: '0.75rem',
                                       fontWeight: 700,
-                                      cursor: alreadyInPipeline ? 'not-allowed' : 'pointer',
-                                      opacity: alreadyInPipeline ? 0.75 : 1,
-                                      boxShadow: alreadyInPipeline ? 'none' : '0 2px 4px rgba(127, 34, 254, 0.25)',
+                                      cursor: 'pointer',
+                                      boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
                                     }}
                                   >
-                                    <span>{alreadyInPipeline ? '✓' : '💼'}</span> {alreadyInPipeline ? 'In Pipeline' : 'Move to Deal'}
+                                    <span>💼</span> Move to Deal
                                   </button>
                                 );
                               })()}
@@ -4082,24 +3969,25 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                               e.stopPropagation();
                               handleOpenManageOpportunity(opp);
                             }}
-                            title="Open Deal Pipeline Workspace"
+                            title={opp.stage === 'WON' || opp.stage === 'LOST' ? 'View Finalized Deal Details (Read-Only)' : 'Open Deal Pipeline Workspace'}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.25rem',
                               padding: '4px 10px',
                               borderRadius: '4px',
-                              background: '#f3e8ff',
-                              color: '#7e22ce',
-                              border: '1px solid #d8b4fe',
+                              background: opp.stage === 'WON' || opp.stage === 'LOST' ? '#f1f5f9' : '#f3e8ff',
+                              color: opp.stage === 'WON' || opp.stage === 'LOST' ? '#334155' : '#7e22ce',
+                              border: opp.stage === 'WON' || opp.stage === 'LOST' ? '1px solid #cbd5e1' : '1px solid #d8b4fe',
                               fontSize: '0.75rem',
                               fontWeight: 700,
                               cursor: 'pointer',
                             }}
                           >
-                            <span>💼</span> Manage Deal
+                            <span>{opp.stage === 'WON' || opp.stage === 'LOST' ? '👁️' : '💼'}</span>{' '}
+                            {opp.stage === 'WON' || opp.stage === 'LOST' ? 'Details' : 'Manage Deal'}
                           </button>
-                          {hasSalesAccess && canPerformAction('sales') && (
+                          {hasSalesAccess && canPerformAction('sales') && opp.stage !== 'WON' && opp.stage !== 'LOST' && (
                             <Link
                               href={`/sales/quotations?customer=${encodeURIComponent(opp.companyName)}&opportunityId=${encodeURIComponent(opp.id)}`}
                               prefetch={false}
@@ -4123,7 +4011,21 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                               <span>📄</span> Quotation ↗
                             </Link>
                           )}
-                          {canPerformAction('opportunities') ? (
+                          {(opp.stage === 'WON' || opp.stage === 'LOST') ? (
+                            <span
+                              style={{
+                                padding: '4px 8px',
+                                borderRadius: '4px',
+                                background: opp.stage === 'WON' ? '#ecfdf5' : '#fef2f2',
+                                color: opp.stage === 'WON' ? '#047857' : '#991b1b',
+                                border: `1px solid ${opp.stage === 'WON' ? '#a7f3d0' : '#fecaca'}`,
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                              }}
+                            >
+                              {opp.stage === 'WON' ? '🏆 Won (Locked)' : '🔒 Lost (Locked)'}
+                            </span>
+                          ) : canPerformAction('opportunities') ? (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -5081,53 +4983,14 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
               {canPerformAction('leads') && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-                  {(viewingLead.status === 'WON' || viewingLead.status === 'QUALIFIED' || Boolean(viewingLead.convertedCustomerId)) ? (
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <div
-                        style={{
-                          padding: '0.45rem 0.95rem',
-                          borderRadius: '6px',
-                          background: '#dcfce7',
-                          color: '#15803d',
-                          fontWeight: 700,
-                          fontSize: '0.82rem',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                        }}
-                      >
-                        <span>{viewingLead.status === 'WON' ? '🏆' : '✓'}</span> {viewingLead.status === 'WON' ? 'Deal Won & Converted' : 'Converted to Customer & Pipeline'}
-                      </div>
-                      {canPerformAction('opportunities') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setViewingLead(null);
-                            handleTabChange('opportunities');
-                          }}
-                          style={{
-                            padding: '0.45rem 0.85rem',
-                            borderRadius: '6px',
-                            border: '1px solid #bbf7d0',
-                            background: '#f0fdf4',
-                            color: '#166534',
-                            fontWeight: 700,
-                            fontSize: '0.8rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          💼 View Won Deal in Pipeline ➡️
-                        </button>
-                      )}
-                    </div>
-                  ) : viewingLead.status === 'LOST' ? (
+                  {(viewingLead.status === 'WON' || viewingLead.status === 'LOST') ? (
                     <div
                       style={{
                         padding: '0.45rem 0.95rem',
                         borderRadius: '6px',
-                        background: '#fef2f2',
-                        color: '#991b1b',
-                        border: '1px solid #fecaca',
+                        background: viewingLead.status === 'WON' ? '#dcfce7' : '#fef2f2',
+                        color: viewingLead.status === 'WON' ? '#15803d' : '#991b1b',
+                        border: `1px solid ${viewingLead.status === 'WON' ? '#bbf7d0' : '#fecaca'}`,
                         fontWeight: 700,
                         fontSize: '0.82rem',
                         display: 'inline-flex',
@@ -5135,34 +4998,27 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                         gap: '0.35rem',
                       }}
                     >
-                      <span>🔒</span> Lead Closed (Lost) — Read Only
+                      <span>{viewingLead.status === 'WON' ? '🏆' : '🔒'}</span>{' '}
+                      {viewingLead.status === 'WON' ? 'Deal Won — Read Only' : 'Lead Closed (Lost) — Read Only'}
+                    </div>
+                  ) : (viewingLead.status === 'QUALIFIED' || Boolean(viewingLead.convertedCustomerId) || Boolean(viewingLead.convertedAt)) ? (
+                    <div
+                      style={{
+                        padding: '0.45rem 0.95rem',
+                        borderRadius: '6px',
+                        background: '#dcfce7',
+                        color: '#15803d',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      <span>✓</span> Converted to Customer
                     </div>
                   ) : (
                     <>
-                      {/* Button 0: One-click Mark WON & Close Deal */}
-                      <button
-                        type="button"
-                        disabled={updatingLeadId === viewingLead.id}
-                        onClick={() => handleQuickMarkWon(viewingLead)}
-                        style={{
-                          padding: '0.55rem 1.15rem',
-                          borderRadius: '6px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #10b981, #059669)',
-                          color: '#ffffff',
-                          fontWeight: 800,
-                          fontSize: '0.82rem',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)',
-                        }}
-                        title="Mark deal as WON, register customer, and close opportunity at 100%"
-                      >
-                        <span>🏆</span> Mark WON &amp; Close Deal
-                      </button>
-
                       {/* Button 1: Mark as Contacted / In Discussion */}
                       {viewingLead.status !== 'CONTACTED' && (
                         <button
@@ -5756,33 +5612,31 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                         (viewingCustomer.companyName && c.companyName?.trim().toLowerCase() === viewingCustomer.companyName.trim().toLowerCase()) ||
                         (viewingCustomer.email && c.email?.trim().toLowerCase() === viewingCustomer.email.trim().toLowerCase())
                     );
+                    if (alreadyInContacts) return null;
                     return (
                       <button
                         type="button"
-                        disabled={alreadyInContacts}
                         onClick={() => {
-                          if (alreadyInContacts) return;
                           const cust = viewingCustomer;
                           setViewingCustomer(null);
                           handleConvertCustomerToContact(cust);
                         }}
-                        title={alreadyInContacts ? 'Already registered in Contacts directory' : `Register ${viewingCustomer.contactPerson || viewingCustomer.companyName} into Contacts directory`}
+                        title={`Register ${viewingCustomer.contactPerson || viewingCustomer.companyName} into Contacts directory`}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '0.35rem',
                           padding: '0.45rem 0.85rem',
-                          background: alreadyInContacts ? '#f1f5f9' : '#eff6ff',
-                          color: alreadyInContacts ? '#64748b' : '#1d4ed8',
-                          border: alreadyInContacts ? '1px solid #cbd5e1' : '1px solid #bfdbfe',
+                          background: '#eff6ff',
+                          color: '#1d4ed8',
+                          border: '1px solid #bfdbfe',
                           borderRadius: '6px',
                           fontSize: '0.78rem',
                           fontWeight: 700,
-                          cursor: alreadyInContacts ? 'not-allowed' : 'pointer',
-                          opacity: alreadyInContacts ? 0.75 : 1,
+                          cursor: 'pointer',
                         }}
                       >
-                        <span>{alreadyInContacts ? '✓' : '👤'}</span> {alreadyInContacts ? 'Already in Contacts' : '+ Move to Contacts'}
+                        <span>👤</span> + Move to Contacts
                       </button>
                     );
                   })()}
@@ -7396,12 +7250,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                       (viewingContact.companyName && o.companyName?.trim().toLowerCase() === viewingContact.companyName.trim().toLowerCase()) ||
                       (viewingContact.name && o.companyName?.trim().toLowerCase() === viewingContact.name.trim().toLowerCase())
                   );
+                  if (alreadyInPipeline) return null;
                   return (
                     <button
                       type="button"
-                      disabled={alreadyInPipeline}
                       onClick={() => {
-                        if (alreadyInPipeline) return;
                         const cnt = viewingContact;
                         setViewingContact(null);
                         handleConvertContactToOpportunity(cnt);
@@ -7409,17 +7262,16 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                       style={{
                         padding: '0.55rem 1.15rem',
                         borderRadius: '6px',
-                        background: alreadyInPipeline ? '#f1f5f9' : '#7f22fe',
-                        color: alreadyInPipeline ? '#64748b' : '#ffffff',
-                        border: alreadyInPipeline ? '1px solid #cbd5e1' : 'none',
+                        background: '#7f22fe',
+                        color: '#ffffff',
+                        border: 'none',
                         fontWeight: 700,
                         fontSize: '0.82rem',
-                        cursor: alreadyInPipeline ? 'not-allowed' : 'pointer',
-                        opacity: alreadyInPipeline ? 0.75 : 1,
-                        boxShadow: alreadyInPipeline ? 'none' : '0 2px 4px rgba(127, 34, 254, 0.25)',
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
                       }}
                     >
-                      {alreadyInPipeline ? '✓ Already in Opportunities Pipeline' : '💼 Move to Deal Opportunity'}
+                      💼 Move to Deal Opportunity
                     </button>
                   );
                 })()}
