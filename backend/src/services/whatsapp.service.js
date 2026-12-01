@@ -81,7 +81,7 @@ export async function sendWhatsAppMessage({ to, message, documentUrl = null, fil
   }
 
   const baseUrl = (process.env.WHATSAPP_API_BASE_URL || 'https://aumsg.in').replace(/\/+$/, '');
-  const sendUrl = process.env.WHATSAPP_SEND_URL?.trim() || `${baseUrl}/api/send`;
+  const sendUrl = process.env.WHATSAPP_SEND_URL?.trim() || `${baseUrl}/api/whatsapp/send`;
   const instanceId = process.env.WHATSAPP_INSTANCE_ID?.trim() || undefined;
   const apiKey = await getAuthToken();
 
@@ -126,7 +126,7 @@ export async function sendWhatsAppMessage({ to, message, documentUrl = null, fil
     });
 
     const data = await response.json().catch(() => null);
-    if (!response.ok) {
+    if (!response.ok || data?.ok === false) {
       const errMsg = data?.message || data?.error || `HTTP ${response.status}`;
       logger.warn(`[WhatsApp] Failed to send to ${normalizedPhone}: ${errMsg}`);
       return { sent: false, reason: `WhatsApp gateway error: ${errMsg}` };
