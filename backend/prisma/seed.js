@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 const initialSuperAdmin = {
   name: process.env.SUPER_ADMIN_NAME?.trim() || 'Platform Super Admin',
   email: (process.env.SUPER_ADMIN_EMAIL || 'admin@azzunique.com').trim().toLowerCase(),
-  password: process.env.SUPER_ADMIN_PASSWORD || 'SuperAdmin@2026!',
+  password: process.env.SUPER_ADMIN_PASSWORD || '123456',
 };
 
 const ALL_SEED_CATALOG = [
