@@ -301,7 +301,7 @@ export default function OpportunityWorkspaceModal({
           </div>
 
           {/* Existing Proposal / Quotation Status Box */}
-          {existingQuotation && (
+          {canCreateQuotation && existingQuotation && (
             <div
               style={{
                 padding: '0.75rem 1rem',
@@ -345,7 +345,7 @@ export default function OpportunityWorkspaceModal({
           )}
 
           {/* Proforma Invoice (PI) Section */}
-          {existingProforma ? (
+          {canCreateQuotation && (existingProforma ? (
             <div
               style={{
                 padding: '0.75rem 1rem',
@@ -450,7 +450,7 @@ export default function OpportunityWorkspaceModal({
                 </button>
               </div>
             )
-          )}
+          ))}
 
           {/* Action buttons row */}
           <div

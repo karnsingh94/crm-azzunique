@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { api, authenticatedFetch, getApiBaseUrl } from '../../lib/api';
 import {
@@ -1693,7 +1694,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       probability: opp.probability || '50%',
     });
 
-    if (activeCompany?.id && opp.companyName) {
+    if (activeCompany?.id && opp.companyName && hasSalesAccess && canPerformAction('sales')) {
       try {
         const [quoteRes, piRes] = await Promise.allSettled([
           api.get(`/companies/${activeCompany.id}/sales/quotations`, { noCache: true }),
@@ -4099,8 +4100,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             <span>💼</span> Manage Deal
                           </button>
                           {hasSalesAccess && canPerformAction('sales') && (
-                            <a
-                              href={`/sales/quotations?customer=${encodeURIComponent(opp.companyName)}`}
+                            <Link
+                              href={`/sales/quotations?customer=${encodeURIComponent(opp.companyName)}&opportunityId=${encodeURIComponent(opp.id)}`}
+                              prefetch={false}
                               onClick={(e) => e.stopPropagation()}
                               title="Generate Formal Sales Quotation for this Deal"
                               style={{
@@ -4119,7 +4121,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                               }}
                             >
                               <span>📄</span> Quotation ↗
-                            </a>
+                            </Link>
                           )}
                           {canPerformAction('opportunities') ? (
                             <button
@@ -7744,7 +7746,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         renderStageBadge={renderStageBadge}
         handleUpdateOpportunityDetails={handleUpdateOpportunityDetails}
         isUpdatingOpportunity={isUpdatingOpportunity}
-        canCreateQuotation={canPerformAction('sales')}
+        canCreateQuotation={hasSalesAccess && canPerformAction('sales')}
         existingQuotation={opportunityQuotation}
         existingProforma={opportunityProforma}
         isProcessingPiAction={isProcessingPiAction}

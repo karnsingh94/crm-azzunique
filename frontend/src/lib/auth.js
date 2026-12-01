@@ -173,7 +173,7 @@ export async function verifyCurrentSession() {
   inFlightSessionToken = token;
   inFlightSessionPromise = (async () => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await fetch(`${API_BASE}/auth/me`, {
         credentials: 'include',

@@ -613,7 +613,7 @@ function CompanyAdminPortalInner({ initialTab, initialSubTab, initialTeamSlug, c
         }
         if (subModuleCode === 'sales') {
           if (!hasModuleAccess('sales')) return renderModuleRestricted('Sales Operations');
-          return <SalesModule key="module-sales" activeCompany={activeCompany} showToast={showToast} initialSubTab={initialSubTab} />;
+          return <SalesModule key="module-sales" activeCompany={effectiveCompany} showToast={showToast} initialSubTab={initialSubTab} />;
         }
         if (!hasModuleAccess('crm')) return renderModuleRestricted('CRM Management');
 
