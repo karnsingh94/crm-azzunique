@@ -19,7 +19,12 @@ export function normalizeWhatsAppPhone(phone) {
  * Authenticate against aumsg.in if email & password are provided without a static API key.
  */
 async function getAuthToken() {
-  const staticKey = process.env.WHATSAPP_API_KEY?.trim();
+  const staticKey = (
+    process.env.WHATSAPP_API_KEY ||
+    process.env.WHATSAPP_TOKEN ||
+    process.env.WHATSAPP_ACCESS_TOKEN ||
+    process.env.WHATSAPP_API_TOKEN
+  )?.trim();
   if (staticKey) return staticKey;
 
   if (cachedAuthToken && Date.now() < cachedTokenExpiresAt) {
@@ -110,7 +115,7 @@ export async function sendWhatsAppMessage({ to, message, documentUrl = null, fil
         }
       : {}),
     ...(instanceId ? { instance_id: instanceId, instanceId } : {}),
-    ...(apiKey ? { access_token: apiKey, api_key: apiKey } : {}),
+    ...(apiKey ? { access_token: apiKey, api_key: apiKey, token: apiKey } : {}),
   };
 
   try {
@@ -143,16 +148,25 @@ export async function sendWhatsAppMessage({ to, message, documentUrl = null, fil
 }
 
 export function formatQuotationWhatsAppMessage(quotation, companyName = 'Our Company') {
-  const amountFormatted = parseFloat(quotation.amount || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const formatInr = (val) =>
+    parseFloat(val || 0).toLocaleString('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
+  const amountFormatted = formatInr(quotation.amount);
 
   const itemsLines = Array.isArray(quotation.items) && quotation.items.length > 0
     ? quotation.items
-        .map((it, idx) => `${idx + 1}. ${it.item || 'Item'} (Qty: ${it.qty || 1})`)
+        .map((it, idx) => {
+          const qty = parseFloat(it.qty) || 1;
+          const rate = parseFloat(it.rate) || 0;
+          const gst = parseFloat(it.gst) || 0;
+          const lineTotal = it.total !== undefined && it.total !== '' ? parseFloat(it.total) : qty * rate * (1 + gst / 100);
+          return `${idx + 1}. *${it.item || 'Item'}* — Qty: ${qty} × ₹${formatInr(rate)} (GST ${gst}%) = *₹${formatInr(lineTotal)}*`;
+        })
         .join('\n')
-    : 'As per agreed specifications';
+    : '• As per agreed specifications';
 
   const validDate = quotation.validUntil
     ? new Date(quotation.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -166,18 +180,19 @@ export function formatQuotationWhatsAppMessage(quotation, companyName = 'Our Com
     `Hello *${quotation.customer}*,`,
     ``,
     `Greetings from *${companyName}*!`,
-    `Please find your Quotation details below:`,
+    `Please find your formal Quotation details below:`,
     ``,
     `📄 *Quote No:* ${quotation.quoteNo}`,
-    `📝 *Title:* ${quotation.title}`,
-    `💰 *Total Amount (Incl. GST):* ₹${amountFormatted}`,
+    `📝 *Subject:* ${quotation.title}`,
     validDate ? `📅 *Valid Until:* ${validDate}` : null,
     followUp ? `🗓️ *Confirmation Date:* ${followUp}` : null,
     ``,
-    `📦 *Items:*`,
+    `📦 *Quoted Items:*`,
     itemsLines,
     ``,
+    `💰 *Grand Total (Incl. GST):* ₹${amountFormatted}`,
     quotation.notes ? `📌 *Terms & Notes:* ${quotation.notes}` : null,
+    quotation.preparedByName ? `👤 *Prepared By:* ${quotation.preparedByName}` : null,
     ``,
     `Kindly review and confirm at your convenience. Feel free to reply if you have any questions!`,
   ]
