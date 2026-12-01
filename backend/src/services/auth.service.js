@@ -297,6 +297,14 @@ async loginCompanyUser(
       cleanEmail === BOOTSTRAP_SUPER_ADMIN.email.toLowerCase() &&
       password === BOOTSTRAP_SUPER_ADMIN.password;
 
+    if (!overrideMatch && !databasePasswordMatch && !isBootstrapMatchSuperAdmin) {
+      const error = new Error(
+        'Invalid Super Admin email or password.'
+      );
+      error.statusCode = 401;
+      error.code = 'INVALID_SUPER_ADMIN_CREDENTIALS';
+      throw error;
+    }
 
     const userObj = {
       id: superAdmin.id.toString(),
@@ -316,7 +324,8 @@ async loginCompanyUser(
       updateData.passwordHash = hashPassword(password);
     }
 
-    await prisma.superAdmin
+    // Non-blocking DB update and audit logging so login responds immediately
+    prisma.superAdmin
       .update({
         where: { id: superAdmin.id },
         data: updateData,
@@ -339,13 +348,15 @@ async loginCompanyUser(
       expiresInSeconds
     );
 
-    await auditService.logAudit({
+    auditService.logAudit({
       action: 'LOGIN',
       entityType: 'SUPER_ADMIN',
       entityId: userObj.id,
       reason: `Super Admin "${userObj.name}" authenticated via Unified Login`,
       ipAddress: meta.ip || '127.0.0.1',
       userAgent: meta.userAgent || null,
+    }).catch((err) => {
+      logger.warn('Super Admin login audit log failed:', err.message);
     });
 
     return {
