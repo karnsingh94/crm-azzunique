@@ -109,6 +109,7 @@ router.delete('/companies/:companyId/sales/proforma/:proformaId', validateSubMod
 // ==================== SALES INVOICES & BILLS ====================
 router.get('/companies/:companyId/sales/invoices', validateSubModuleAccess('sales_orders'), crmCoreController.listSalesInvoices);
 router.get('/companies/:companyId/sales/invoices/:invoiceId', validateSubModuleAccess('sales_orders'), crmCoreController.getSalesInvoice);
+router.get('/companies/:companyId/sales/invoices/:invoiceId/pdf', validateSubModuleAccess('sales_orders'), crmCoreController.downloadSalesInvoicePdf);
 router.patch('/companies/:companyId/sales/invoices/:invoiceId/payment', validateSubModuleAccess('sales_orders'), crmCoreController.updateSalesInvoicePayment);
 router.delete('/companies/:companyId/sales/invoices/:invoiceId', validateSubModuleAccess('sales_orders'), crmCoreController.removeSalesInvoice);
 

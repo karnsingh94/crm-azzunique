@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Modal from '../ui/Modal';
+import { authenticatedFetch, getApiBaseUrl } from '../../lib/api';
 
 function numberToWords(amount) {
   const num = Math.floor(Math.abs(Number(amount) || 0));
@@ -34,6 +35,7 @@ export default function SalesBillModal({
   isUpdatingPayment,
 }) {
   const [isEditingPayment, setIsEditingPayment] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
     paidStatus: invoice?.status || 'PAID',
     paymentMode: invoice?.metadata?.paymentMode || 'Bank Transfer',
@@ -61,6 +63,186 @@ export default function SalesBillModal({
         notes: paymentForm.notes,
       });
       setIsEditingPayment(false);
+    }
+  };
+
+function buildClientInvoicePdfBlob(invoice, activeCompany) {
+  const esc = (t) =>
+    String(t || '')
+      .replace(/₹/g, 'Rs. ')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)');
+  const inr = (v) => {
+    const n = parseFloat(v || 0);
+    return `Rs. ${(Number.isNaN(n) ? 0 : n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
+
+  const ops = [];
+  const txt = (x, y, s, sz = 10, b = false, c = [0.06, 0.09, 0.16]) =>
+    ops.push(`BT ${b ? '/F2' : '/F1'} ${sz} Tf ${c[0]} ${c[1]} ${c[2]} rg 1 0 0 1 ${x} ${y} Tm (${esc(s)}) Tj ET`);
+  const rect = (x, y, w, h, f, st) => {
+    if (f && st) ops.push(`${f[0]} ${f[1]} ${f[2]} rg ${st[0]} ${st[1]} ${st[2]} RG ${x} ${y} ${w} ${h} re B`);
+    else if (f) ops.push(`${f[0]} ${f[1]} ${f[2]} rg ${x} ${y} ${w} ${h} re f`);
+    else if (st) ops.push(`${st[0]} ${st[1]} ${st[2]} RG ${x} ${y} ${w} ${h} re S`);
+  };
+  const line = (x1, y1, x2, y2, c = [0.85, 0.88, 0.92]) =>
+    ops.push(`${c[0]} ${c[1]} ${c[2]} RG 0.8 w ${x1} ${y1} m ${x2} ${y2} l S`);
+
+  const compName = activeCompany?.organizationName || activeCompany?.name || 'AZZUNIQUE CRM & ERP';
+  const compAddr = activeCompany?.address || 'Corporate Headquarters - Industrial Area - Tech Park';
+  const compGstin = activeCompany?.gstin || '07AABCU9603R1ZM';
+  const totalAmount = parseFloat(invoice.totalAmount) || 0;
+  const paidAmount = parseFloat(invoice.paidAmount) || 0;
+  const outstandingAmount = Math.max(0, totalAmount - paidAmount);
+  const taxableAmount = parseFloat(invoice.taxableAmount) || (totalAmount / 1.18);
+  const cgstAmount = parseFloat(invoice.cgstAmount) || ((totalAmount - taxableAmount) / 2);
+  const sgstAmount = parseFloat(invoice.sgstAmount) || ((totalAmount - taxableAmount) / 2);
+  const status = invoice.status || 'UNPAID';
+  const paymentMode = invoice.metadata?.paymentMode || 'Bank Transfer';
+  const invDate = invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
+  const dueDate = invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString('en-IN') : 'Immediate on Receipt';
+
+  rect(0, 742, 595, 100, [0.49, 0.13, 0.99]);
+  txt(40, 804, compName.toUpperCase(), 17, true, [1, 1, 1]);
+  txt(40, 786, compAddr.slice(0, 62), 8.5, false, [0.92, 0.88, 1]);
+  txt(40, 770, `GSTIN: ${compGstin}`, 9, true, [1, 1, 1]);
+  txt(410, 804, 'TAX INVOICE / BILL', 12, true, [0.92, 0.88, 1]);
+  txt(410, 785, invoice.invoiceNo || 'INV-DRAFT', 13, true, [1, 1, 1]);
+  txt(410, 768, `Date: ${invDate}`, 9, false, [0.92, 0.88, 1]);
+  if (invoice.salesOrder?.orderNo) txt(410, 754, `SO Ref: ${invoice.salesOrder.orderNo}`, 8.5, true, [1, 1, 1]);
+
+  rect(40, 628, 515, 96, [0.97, 0.98, 0.99], [0.88, 0.91, 0.94]);
+  txt(55, 706, 'BILLED TO:', 8.5, true, [0.39, 0.45, 0.55]);
+  txt(55, 690, invoice.customerName || 'Valued Client', 12, true);
+  let ly = 674;
+  if (invoice.customer?.contactPerson) { txt(55, ly, `Attn: ${invoice.customer.contactPerson}`, 8.5, false, [0.28, 0.33, 0.41]); ly -= 13; }
+  if (invoice.customer?.phone) { txt(55, ly, `Phone: ${invoice.customer.phone}`, 8.5, false, [0.39, 0.45, 0.55]); ly -= 13; }
+  if (invoice.customer?.email) { txt(55, ly, `Email: ${invoice.customer.email}`, 8.5, false, [0.39, 0.45, 0.55]); }
+  txt(55, 636, `GSTIN: ${invoice.customerGstin || invoice.customer?.gstin || 'Unregistered / Consumer'}`, 8.5, true);
+
+  txt(335, 706, 'DISPATCH & PAYMENT DETAILS:', 8.5, true, [0.39, 0.45, 0.55]);
+  txt(335, 688, 'Place of Supply: India (Delhi NCR)', 9);
+  txt(335, 672, `Due Date: ${dueDate}`, 9);
+  txt(335, 656, `Payment Mode: ${paymentMode}`, 9, true, [0.49, 0.13, 0.99]);
+  txt(335, 640, `Payment Status: ${status}`, 9, true, status === 'PAID' ? [0.08, 0.5, 0.24] : [0.72, 0.11, 0.11]);
+
+  let y = 592;
+  rect(40, y, 515, 24, [0.94, 0.95, 0.97], [0.85, 0.88, 0.92]);
+  txt(48, y + 8, '#', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(68, y + 8, 'ITEM DESCRIPTION', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(265, y + 8, 'QTY', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(305, y + 8, 'UNIT RATE', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(382, y + 8, 'GST %', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(425, y + 8, 'TAX AMT', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(490, y + 8, 'TOTAL', 8.5, true, [0.28, 0.33, 0.41]);
+
+  y -= 22;
+  const items = Array.isArray(invoice.items) && invoice.items.length > 0
+    ? invoice.items
+    : [{ description: 'Commercial Order & Product Fulfillment', quantity: 1, unitPrice: taxableAmount, taxRate: 18, cgstAmount, sgstAmount, igstAmount: 0, totalAmount }];
+
+  items.slice(0, 12).forEach((it, idx) => {
+    const qty = parseFloat(it.quantity) || 1;
+    const rate = parseFloat(it.unitPrice) || 0;
+    const taxAmt = (parseFloat(it.cgstAmount) || 0) + (parseFloat(it.sgstAmount) || 0) + (parseFloat(it.igstAmount) || 0);
+    const rowTotal = parseFloat(it.totalAmount) || (qty * rate + taxAmt);
+    txt(48, y + 5, String(idx + 1), 8.5);
+    txt(68, y + 5, String(it.description || it.sku || 'Item').slice(0, 34), 8.5, true);
+    txt(268, y + 5, String(qty), 8.5);
+    txt(305, y + 5, inr(rate), 8.5);
+    txt(386, y + 5, `${it.taxRate ?? 18}%`, 8.5);
+    txt(425, y + 5, inr(taxAmt), 8.5);
+    txt(490, y + 5, inr(rowTotal), 8.5, true);
+    line(40, y - 4, 555, y - 4);
+    y -= 23;
+  });
+
+  y -= 18;
+  rect(40, y - 76, 250, 92, [0.97, 0.98, 0.99], [0.88, 0.91, 0.94]);
+  txt(52, y - 4, 'PAYMENT SUMMARY:', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(52, y - 22, `Status: ${status}`, 9, true, status === 'PAID' ? [0.08, 0.5, 0.24] : [0.72, 0.11, 0.11]);
+  txt(52, y - 38, `Method: ${paymentMode}`, 9);
+  txt(52, y - 54, `Paid Amount: ${inr(paidAmount)}`, 9, true, [0.08, 0.5, 0.24]);
+  txt(52, y - 70, `Balance Due: ${inr(outstandingAmount)}`, 9, true, outstandingAmount > 0 ? [0.72, 0.11, 0.11] : [0.08, 0.5, 0.24]);
+
+  rect(310, y - 76, 245, 92, [0.97, 0.96, 1], [0.85, 0.78, 0.99]);
+  txt(324, y - 4, 'Taxable Subtotal:', 9, false, [0.28, 0.33, 0.41]);
+  txt(455, y - 4, inr(taxableAmount), 9, true);
+  txt(324, y - 22, 'CGST (9%):', 9, false, [0.28, 0.33, 0.41]);
+  txt(455, y - 22, inr(cgstAmount), 9, true);
+  txt(324, y - 40, 'SGST (9%):', 9, false, [0.28, 0.33, 0.41]);
+  txt(455, y - 40, inr(sgstAmount), 9, true);
+  line(322, y - 50, 543, y - 50, [0.76, 0.7, 0.96]);
+  txt(324, y - 66, 'TOTAL INVOICE VALUE:', 9.5, true, [0.36, 0.13, 0.66]);
+  txt(455, y - 66, inr(totalAmount), 10, true, [0.36, 0.13, 0.66]);
+
+  const termsY = y - 102;
+  txt(40, termsY, 'TERMS & CONDITIONS:', 8.5, true, [0.28, 0.33, 0.41]);
+  txt(40, termsY - 14, '1. Payment due within specified credit period.', 8, false, [0.39, 0.45, 0.55]);
+  txt(40, termsY - 27, '2. Standard warranty and return policies apply as per agreement.', 8, false, [0.39, 0.45, 0.55]);
+  txt(40, termsY - 40, '3. This is a computer-generated tax invoice.', 8, false, [0.39, 0.45, 0.55]);
+
+  line(40, 62, 555, 62);
+  txt(40, 44, `Generated electronically by ${compName} via AZZUNIQUE CRM.`, 8, false, [0.58, 0.64, 0.72]);
+  txt(420, 44, 'Authorized Signatory', 9, true, [0.28, 0.33, 0.41]);
+
+  const stream = ops.join('\n');
+  const objs = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+    `6 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const o of objs) {
+    offsets.push(pdf.length);
+    pdf += o;
+  }
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Blob([pdf], { type: 'application/pdf' });
+}
+
+  const handleDownloadPdf = async () => {
+    if (!invoice?.id || !activeCompany?.id) return;
+    setIsDownloadingPdf(true);
+    try {
+      let blob;
+      try {
+        const response = await authenticatedFetch(
+          `${getApiBaseUrl()}/companies/${activeCompany.id}/sales/invoices/${invoice.id}/pdf`,
+          { method: 'GET' }
+        );
+        if (response.ok) {
+          blob = await response.blob();
+        }
+      } catch {
+        // Fallback to client-side PDF generation below
+      }
+
+      if (!blob) {
+        blob = buildClientInvoicePdfBlob(invoice, activeCompany);
+      }
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${invoice.invoiceNo || 'Tax-Invoice'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err?.message || 'Failed to download PDF.');
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
@@ -248,21 +430,42 @@ export default function SalesBillModal({
               type="button"
               onClick={handlePrint}
               style={{
-                padding: '0.45rem 1rem',
+                padding: '0.45rem 0.85rem',
                 borderRadius: '6px',
-                border: 'none',
-                background: '#7f22fe',
-                color: '#ffffff',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#334155',
                 fontSize: '0.8rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
+              }}
+            >
+              <span>🖨️</span> Print
+            </button>
+
+            <button
+              type="button"
+              disabled={isDownloadingPdf}
+              onClick={handleDownloadPdf}
+              style={{
+                padding: '0.45rem 1rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: isDownloadingPdf ? '#a78bfa' : '#7f22fe',
+                color: '#ffffff',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: isDownloadingPdf ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
                 boxShadow: '0 2px 6px rgba(127, 34, 254, 0.25)',
               }}
             >
-              <span>🖨️</span> Print &amp; Download PDF
+              <span>📥</span> {isDownloadingPdf ? 'Downloading...' : 'Download PDF'}
             </button>
           </div>
         </div>

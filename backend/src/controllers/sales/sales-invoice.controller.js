@@ -74,6 +74,20 @@ export const salesInvoiceController = {
       respondError(error, res, next);
     }
   },
+
+  async downloadPdf(req, res, next) {
+    try {
+      const { buffer, filename } = await salesInvoiceService.generateInvoicePdf(
+        String(req.params.companyId),
+        String(req.params.invoiceId)
+      );
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (error) {
+      respondError(error, res, next);
+    }
+  },
 };
 
 export default salesInvoiceController;

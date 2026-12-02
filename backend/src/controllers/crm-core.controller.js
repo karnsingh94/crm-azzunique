@@ -96,6 +96,7 @@ export const crmCoreController = {
   // Sales Invoice / Bill delegation
   listSalesInvoices: salesInvoiceController.list,
   getSalesInvoice: salesInvoiceController.getById,
+  downloadSalesInvoicePdf: salesInvoiceController.downloadPdf,
   createSalesInvoiceFromOrder: salesInvoiceController.createFromOrder,
   updateSalesInvoicePayment: salesInvoiceController.updatePayment,
   removeSalesInvoice: salesInvoiceController.remove,

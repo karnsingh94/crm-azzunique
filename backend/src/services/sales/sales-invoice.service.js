@@ -1,5 +1,6 @@
 import prisma from '../../config/prisma.js';
 import { auditService } from '../audit.service.js';
+import { buildSalesInvoicePdfBuffer } from '../../utils/pdfGenerator.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -292,6 +293,23 @@ export const salesInvoiceService = {
       await tx.salesInvoice.delete({ where: { id: invoiceId } });
       return true;
     });
+  },
+
+  async generateInvoicePdf(companyId, invoiceId) {
+    const invoice = await prisma.salesInvoice.findFirst({
+      where: { id: invoiceId, companyId },
+      include: {
+        items: true,
+        customer: true,
+        salesOrder: { select: { id: true, orderNo: true } },
+        clientAdmin: { select: { organizationName: true, name: true, address: true, gstin: true } },
+      },
+    });
+    if (!invoice) throw coreError('Sales invoice not found.', 404);
+
+    const buffer = buildSalesInvoicePdfBuffer(invoice, invoice.clientAdmin || 'AZZUNIQUE CRM');
+    const safeNo = String(invoice.invoiceNo || invoice.id).replace(/[^a-zA-Z0-9-_]/g, '_');
+    return { buffer, filename: `${safeNo}.pdf` };
   },
 };
 
