@@ -65,13 +65,104 @@ export default function SalesBillModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    const printableEl = document.getElementById('printable-invoice');
+    if (!printableEl) {
+      window.print();
+      return;
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document || iframe.contentDocument;
+    if (!doc) {
+      iframe.remove();
+      window.print();
+      return;
+    }
+
+    doc.open();
+    doc.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Tax Invoice - ${invoice.invoiceNo || 'Invoice'}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #1e293b;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    #printable-invoice {
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 8px !important;
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+    .resp-grid-2 {
+      display: grid !important;
+      grid-template-columns: 1fr 1fr !important;
+      gap: 1.25rem !important;
+    }
+    .resp-grid-split-bill {
+      display: grid !important;
+      grid-template-columns: 1.15fr 1fr !important;
+      gap: 1.25rem !important;
+    }
+    .resp-table-scroll {
+      overflow: visible !important;
+    }
+    table {
+      width: 100% !important;
+      min-width: 0 !important;
+      border-collapse: collapse !important;
+      page-break-inside: auto;
+    }
+    tr {
+      page-break-inside: avoid;
+      page-break-after: auto;
+    }
+  </style>
+</head>
+<body>
+  ${printableEl.outerHTML}
+</body>
+</html>`);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => {
+          iframe.remove();
+        }, 1500);
+      }
+    }, 150);
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Tax Invoice: ${invoice.invoiceNo}`}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {/* Print Styles */}
+        {/* Print Styles (fallback for Ctrl+P / Cmd+P) */}
         <style dangerouslySetInnerHTML={{ __html: `
           @media print {
             body * {
@@ -81,18 +172,15 @@ export default function SalesBillModal({
               visibility: visible;
             }
             #printable-invoice {
-              position: fixed;
-              left: 0;
-              top: 0;
-              width: 100%;
-              margin: 0;
-              padding: 20px;
+              position: static !important;
+              width: 100% !important;
+              margin: 0 !important;
+              padding: 16px !important;
               background: #ffffff !important;
               color: #000000 !important;
               font-size: 11pt !important;
               box-shadow: none !important;
               border: none !important;
-              z-index: 999999;
             }
             .no-print {
               display: none !important;
