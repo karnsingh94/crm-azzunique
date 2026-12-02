@@ -200,6 +200,43 @@ export function formatQuotationWhatsAppMessage(quotation, companyName = 'Our Com
     .join('\n');
 }
 
+export function formatOpportunityWhatsAppMessage(opportunity, companyName = 'Our Company') {
+  const stage = String(opportunity.stage || 'PROPOSAL').toUpperCase();
+  const isNegotiation = stage === 'NEGOTIATION';
+  const amountNum = parseFloat(String(opportunity.value || 0).replace(/[^0-9.]/g, '')) || 0;
+  const amountFormatted = amountNum > 0
+    ? amountNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : null;
+  const closeDate = opportunity.expectedCloseDate
+    ? new Date(opportunity.expectedCloseDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
+
+  const headerLine = isNegotiation
+    ? `Following up on our *Negotiation & Commercial Discussion* for:`
+    : `Please find your *Proposal / Quotation Summary* below:`;
+
+  const footerLine = isNegotiation
+    ? `Kindly share your confirmation or any final feedback on pricing/terms so we can proceed.`
+    : `Kindly review this proposal and let us know if you need any updates or would like to proceed.`;
+
+  return [
+    `Hello *${opportunity.companyName}*,`,
+    ``,
+    `Greetings from *${companyName}*!`,
+    headerLine,
+    ``,
+    `💼 *Deal / Proposal:* ${opportunity.title}`,
+    `📊 *Stage:* ${isNegotiation ? 'Negotiation (Price / Terms)' : 'Proposal (Quotation Sent)'}`,
+    amountFormatted ? `💰 *Estimated Value:* ₹${amountFormatted}` : null,
+    closeDate ? `📅 *Target Closing Date:* ${closeDate}` : null,
+    opportunity.requirements ? `\n📝 *Details / Requirements:*\n${opportunity.requirements}` : null,
+    ``,
+    footerLine,
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+}
+
 export function formatCustomerReminderMessage(quotation, companyName = 'Our Company', daysRemaining = 0) {
   const amountFormatted = parseFloat(quotation.amount || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,

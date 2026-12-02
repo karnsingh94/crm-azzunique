@@ -53,6 +53,7 @@ router.delete('/companies/:companyId/crm/contacts/:contactId', validateSubModule
 router.get('/companies/:companyId/crm/opportunities', validateSubModuleAccess('crm_followups'), crmCoreController.listOpportunities);
 router.post('/companies/:companyId/crm/opportunities', validateSubModuleAccess('crm_followups'), crmCoreController.createOpportunity);
 router.patch('/companies/:companyId/crm/opportunities/:opportunityId', validateSubModuleAccess('crm_followups'), crmCoreController.updateOpportunity);
+router.post('/companies/:companyId/crm/opportunities/:opportunityId/send-whatsapp', validateSubModuleAccess('crm_followups'), crmCoreController.sendOpportunityWhatsApp);
 router.delete('/companies/:companyId/crm/opportunities/:opportunityId', validateSubModuleAccess('crm_followups'), crmCoreController.removeOpportunity);
 
 // ==================== PRODUCT CATEGORIES ====================

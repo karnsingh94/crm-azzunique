@@ -42,6 +42,7 @@ export const crmCoreController = {
   createOpportunity: opportunityController.create,
   updateOpportunity: opportunityController.update,
   removeOpportunity: opportunityController.remove,
+  sendOpportunityWhatsApp: opportunityController.sendWhatsApp,
 
   // Product delegation
   listProducts: productController.list,

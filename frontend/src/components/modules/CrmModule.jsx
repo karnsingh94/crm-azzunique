@@ -1626,6 +1626,8 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     setShowAddOpportunityModal(true);
   };
 
+  const [isSendingOppWhatsApp, setIsSendingOppWhatsApp] = useState(false);
+
   const handleOpenManageOpportunity = async (opp) => {
     setViewingOpportunity(opp);
     setOpportunityQuotation(null);
@@ -1633,6 +1635,14 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     const closeDate = opp.expectedCloseDate
       ? new Date(opp.expectedCloseDate).toISOString().slice(0, 10)
       : '';
+    const compKey = String(opp.companyName || '').trim().toLowerCase();
+    const matchedCust = (customers || []).find((c) => String(c.companyName || '').trim().toLowerCase() === compKey);
+    const matchedContact = (contacts || []).find((c) => String(c.companyName || '').trim().toLowerCase() === compKey);
+    const matchedLead = (leads || []).find(
+      (l) => String(l.company || '').trim().toLowerCase() === compKey || String(l.name || '').trim().toLowerCase() === compKey
+    );
+    const defaultPhone = matchedCust?.phone || matchedContact?.phone || matchedLead?.phone || '';
+
     setManageOppForm({
       title: opp.title || '',
       requirements: opp.requirements || '',
@@ -1640,6 +1650,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       value: opp.value || '',
       expectedCloseDate: closeDate,
       probability: opp.probability || '50%',
+      whatsappPhone: defaultPhone,
     });
 
     if (activeCompany?.id && opp.companyName && hasSalesAccess && canPerformAction('sales')) {
@@ -1667,6 +1678,39 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       } catch {
         // Ignore if user lacks sales permission
       }
+    }
+  };
+
+  const handleSendOpportunityWhatsApp = async () => {
+    if (!viewingOpportunity?.id || !activeCompany?.id) return;
+    const phone = String(manageOppForm.whatsappPhone || '').trim();
+    if (!phone) {
+      showToast('WhatsApp Number Required', 'Please enter the customer WhatsApp number before sending.', 'danger');
+      return;
+    }
+    setIsSendingOppWhatsApp(true);
+    try {
+      const res = await api.post(
+        `/companies/${activeCompany.id}/crm/opportunities/${viewingOpportunity.id}/send-whatsapp`,
+        {
+          phone,
+          stage: manageOppForm.stage || viewingOpportunity.stage,
+          title: manageOppForm.title || viewingOpportunity.title,
+          value: manageOppForm.value,
+          requirements: manageOppForm.requirements,
+          expectedCloseDate: manageOppForm.expectedCloseDate,
+        }
+      );
+      const stageLabel = (manageOppForm.stage || viewingOpportunity.stage) === 'NEGOTIATION' ? 'Negotiation' : 'Proposal';
+      showToast(
+        `${stageLabel} Sent on WhatsApp! 💬`,
+        `Message delivered to ${res.whatsapp?.phone || phone}.`,
+        'success'
+      );
+    } catch (err) {
+      showToast('WhatsApp Send Failed', err.message || 'Could not send WhatsApp message.', 'danger');
+    } finally {
+      setIsSendingOppWhatsApp(false);
     }
   };
 
@@ -7605,6 +7649,8 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         onIssueProforma={handleIssueProformaFromOpportunity}
         onDownloadProformaPdf={handleDownloadProformaPdf}
         onSendProformaWhatsApp={handleSendProformaWhatsApp}
+        isSendingOppWhatsApp={isSendingOppWhatsApp}
+        onSendOpportunityWhatsApp={handleSendOpportunityWhatsApp}
       />
 
       {/* ------------------------------------------------------------- */}

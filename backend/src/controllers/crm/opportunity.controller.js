@@ -42,6 +42,18 @@ export const opportunityController = {
       res.json({ success: true, message: 'Opportunity deleted.' });
     } catch (err) { respondError(err, res, next); }
   },
+
+  async sendWhatsApp(req, res, next) {
+    try {
+      const result = await opportunityService.sendOpportunityWhatsApp(
+        String(req.params.companyId),
+        String(req.params.opportunityId),
+        req.body || {},
+        req.user || {}
+      );
+      res.json({ success: true, data: result.opportunity, whatsapp: result.whatsapp });
+    } catch (err) { respondError(err, res, next); }
+  },
 };
 
 export default opportunityController;

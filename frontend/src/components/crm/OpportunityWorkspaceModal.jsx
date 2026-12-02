@@ -19,6 +19,8 @@ export default function OpportunityWorkspaceModal({
   onIssueProforma = null,
   onDownloadProformaPdf = null,
   onSendProformaWhatsApp = null,
+  isSendingOppWhatsApp = false,
+  onSendOpportunityWhatsApp = null,
 }) {
   if (!viewingOpportunity) return null;
 
@@ -451,6 +453,73 @@ export default function OpportunityWorkspaceModal({
               </div>
             )
           ))}
+
+          {/* WhatsApp Message Box for Proposal & Negotiation Stages */}
+          {!isFinalized && (currentStage === 'PROPOSAL' || currentStage === 'NEGOTIATION') && onSendOpportunityWhatsApp && (
+            <div
+              style={{
+                padding: '0.9rem 1rem',
+                borderRadius: '8px',
+                background: '#f0fdf4',
+                border: '1px solid #bbf7d0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.6rem',
+              }}
+            >
+              <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#166534', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <span>💬</span>
+                <span>
+                  {currentStage === 'NEGOTIATION'
+                    ? 'Send Negotiation Update on WhatsApp'
+                    : 'Send Proposal / Quotation Summary on WhatsApp'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="tel"
+                  placeholder="Enter WhatsApp Number (e.g. 9876543210)"
+                  value={manageOppForm.whatsappPhone || ''}
+                  onChange={(e) => setManageOppForm({ ...manageOppForm, whatsappPhone: e.target.value })}
+                  style={{
+                    flex: '1 1 210px',
+                    padding: '0.55rem 0.85rem',
+                    borderRadius: '6px',
+                    border: '1px solid #86efac',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '0.84rem',
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={isSendingOppWhatsApp}
+                  onClick={onSendOpportunityWhatsApp}
+                  style={{
+                    padding: '0.55rem 1.05rem',
+                    borderRadius: '6px',
+                    background: isSendingOppWhatsApp ? '#86efac' : '#16a34a',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: isSendingOppWhatsApp ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <span>💬</span>
+                  {isSendingOppWhatsApp
+                    ? 'Sending...'
+                    : currentStage === 'NEGOTIATION'
+                    ? 'Send Negotiation on WhatsApp'
+                    : 'Send Proposal on WhatsApp'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Action buttons row */}
           <div

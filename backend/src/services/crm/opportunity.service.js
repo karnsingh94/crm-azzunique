@@ -1,4 +1,6 @@
 import prisma from '../../config/prisma.js';
+import { sendWhatsAppMessage, formatOpportunityWhatsAppMessage } from '../whatsapp.service.js';
+import { auditService } from '../audit.service.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -120,6 +122,75 @@ export const opportunityService = {
     if (!existing) throw coreError('Opportunity not found.', 404);
     await prisma.crmOpportunity.delete({ where: { id: opportunityId } });
     return true;
+  },
+
+  async sendOpportunityWhatsApp(companyId, opportunityId, data = {}, currentUser = {}) {
+    const existing = await prisma.crmOpportunity.findFirst({
+      where: { id: opportunityId, companyId },
+      include: { clientAdmin: { select: { organizationName: true } } },
+    });
+    if (!existing) throw coreError('Opportunity not found.', 404);
+
+    if (existing.stage === 'WON' || existing.stage === 'LOST') {
+      throw coreError(`This deal is already closed as ${existing.stage}.`, 400);
+    }
+
+    let targetPhone = data.phone?.trim() || null;
+    if (!targetPhone && existing.companyName) {
+      const cust = await prisma.crmCustomer.findFirst({
+        where: { companyId, companyName: existing.companyName },
+        select: { phone: true },
+      });
+      if (cust?.phone) targetPhone = cust.phone;
+    }
+    if (!targetPhone && existing.companyName) {
+      const contact = await prisma.crmContact.findFirst({
+        where: { companyId, companyName: existing.companyName },
+        select: { phone: true },
+      });
+      if (contact?.phone) targetPhone = contact.phone;
+    }
+    if (!targetPhone && existing.companyName) {
+      const lead = await prisma.lead.findFirst({
+        where: { companyId, OR: [{ company: existing.companyName }, { name: existing.companyName }] },
+        orderBy: { createdAt: 'desc' },
+        select: { phone: true },
+      });
+      if (lead?.phone) targetPhone = lead.phone;
+    }
+
+    if (!targetPhone) {
+      throw coreError('Customer WhatsApp number is required to send message.', 400);
+    }
+
+    const companyName = existing.clientAdmin?.organizationName || 'AZZUNIQUE CRM';
+    const opportunityPayload = {
+      ...existing,
+      title: data.title?.trim() || existing.title,
+      stage: data.stage?.trim().toUpperCase() || existing.stage,
+      value: data.value !== undefined && data.value !== '' ? data.value : existing.value,
+      requirements: data.requirements !== undefined ? data.requirements : existing.requirements,
+      expectedCloseDate: data.expectedCloseDate || existing.expectedCloseDate,
+    };
+
+    const message = formatOpportunityWhatsAppMessage(opportunityPayload, companyName);
+    const whatsappResult = await sendWhatsAppMessage({ to: targetPhone, message });
+
+    if (!whatsappResult.sent) {
+      throw coreError(whatsappResult.reason || 'Failed to send WhatsApp message.', 400);
+    }
+
+    await auditService.logAction({
+      companyId,
+      actor: currentUser,
+      action: 'SEND_OPPORTUNITY_WHATSAPP',
+      entityType: 'CRM_OPPORTUNITY',
+      entityId: existing.id,
+      afterState: { title: opportunityPayload.title, stage: opportunityPayload.stage, phone: whatsappResult.phone },
+      reason: `Sent ${opportunityPayload.stage} WhatsApp message for "${opportunityPayload.title}" to ${whatsappResult.phone}`,
+    });
+
+    return { opportunity: existing, whatsapp: whatsappResult };
   },
 };
 
