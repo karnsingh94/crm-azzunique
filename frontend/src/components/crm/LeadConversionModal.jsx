@@ -177,9 +177,10 @@ export default function LeadConversionModal({
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   placeholder="e.g. Ramesh Kulkarni"
                   value={convertForm.contactPerson}
-                  onChange={(e) => setConvertForm({ ...convertForm, contactPerson: e.target.value })}
+                  onChange={(e) => setConvertForm({ ...convertForm, contactPerson: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
                 />
               </div>
@@ -210,6 +211,7 @@ export default function LeadConversionModal({
                 </div>
                 <input
                   type="tel"
+                  inputMode="numeric"
                   maxLength={10}
                   placeholder="e.g. 9876500000"
                   value={convertForm.phone}
@@ -224,10 +226,11 @@ export default function LeadConversionModal({
                 </label>
                 <input
                   type="text"
+                  maxLength={15}
                   placeholder="e.g. 27AABCM1234F1Z9"
                   value={convertForm.gstin}
-                  onChange={(e) => setConvertForm({ ...convertForm, gstin: e.target.value })}
-                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
+                  onChange={(e) => setConvertForm({ ...convertForm, gstin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) })}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontFamily: 'monospace' }}
                 />
               </div>
             </div>

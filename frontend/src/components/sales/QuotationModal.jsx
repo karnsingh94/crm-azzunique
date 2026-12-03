@@ -1,6 +1,7 @@
 'use client';
 
 import Modal from '../ui/Modal';
+import { sanitizePhone10, isValidPhone10 } from '../../lib/form-validation';
 
 export default function QuotationModal({
   isOpen,
@@ -273,11 +274,18 @@ export default function QuotationModal({
             </label>
             <input
               type="tel"
+              inputMode="numeric"
+              maxLength={10}
               placeholder="e.g. 9876543210"
               value={quoteForm.customerPhone || ''}
-              onChange={(e) => setQuoteForm({ ...quoteForm, customerPhone: e.target.value })}
+              onChange={(e) => setQuoteForm({ ...quoteForm, customerPhone: sanitizePhone10(e.target.value) })}
               style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
             />
+            {quoteForm.customerPhone && !isValidPhone10(quoteForm.customerPhone) && (
+              <span style={{ fontSize: '0.72rem', color: '#dc2626', marginTop: '0.2rem', display: 'block' }}>
+                Enter a valid 10-digit WhatsApp number starting with 6-9 ({quoteForm.customerPhone.length}/10)
+              </span>
+            )}
           </div>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>

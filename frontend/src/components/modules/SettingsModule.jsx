@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { isValidPhone10, isValidPersonName, sanitizePersonName, sanitizePhone10 } from '@/lib/form-validation';
 import styles from './SettingsModule.module.css';
 
 const ACCENT_PRESETS = ['#7f22fe', '#6366f1', '#10b981', '#f59e0b', '#f43f5e', '#0284c7'];
@@ -47,6 +48,10 @@ export default function SettingsModule({
 
   const saveProfile = async (event) => {
     event.preventDefault();
+    if (!isValidPersonName(profileName)) {
+      showToast('Validation Error', 'Full name must contain only letters (2-100 characters).', 'danger');
+      return;
+    }
     setSaving('profile');
     try {
       const response = await api.put('/auth/company-admin/profile', { name: profileName.trim() });
@@ -61,6 +66,11 @@ export default function SettingsModule({
 
   const saveCompany = async (event) => {
     event.preventDefault();
+    const cleanMobile = companyForm.mobile.trim();
+    if (cleanMobile && !isValidPhone10(cleanMobile)) {
+      showToast('Validation Error', 'Contact mobile must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
+      return;
+    }
     setSaving('company');
     try {
       const response = await api.put('/auth/company-admin/company', {
@@ -190,7 +200,7 @@ export default function SettingsModule({
             <form className={styles.form} onSubmit={saveProfile}>
               <label className={styles.field}>
                 <span className={styles.label}>Full name</span>
-                <input required minLength={2} maxLength={150} value={profileName} onChange={(event) => setProfileName(event.target.value)} />
+                <input required minLength={2} maxLength={100} value={profileName} onChange={(event) => setProfileName(sanitizePersonName(event.target.value, 100))} />
               </label>
               <label className={styles.field}>
                 <span className={styles.label}>Login email</span>
@@ -246,7 +256,7 @@ export default function SettingsModule({
               </label>
               <label className={styles.field}>
                 <span className={styles.label}>Contact mobile</span>
-                <input type="tel" inputMode="numeric" maxLength={10} value={companyForm.mobile} onChange={(event) => setCompanyForm({ ...companyForm, mobile: event.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="10-digit mobile number" />
+                <input type="tel" inputMode="numeric" maxLength={10} value={companyForm.mobile} onChange={(event) => setCompanyForm({ ...companyForm, mobile: sanitizePhone10(event.target.value) })} placeholder="10-digit mobile number" />
                 <span className={styles.helpText}>Leave blank if no contact number is available.</span>
               </label>
               <div className={styles.readonlyInfo}>

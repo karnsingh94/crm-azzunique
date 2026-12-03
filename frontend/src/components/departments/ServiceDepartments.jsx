@@ -1037,7 +1037,7 @@ export default function ServiceDepartments({
                 value={newDeptHead.name}
                 onChange={(e) => {
                   setActionError('');
-                  setNewDeptHead((prev) => ({ ...prev, name: e.target.value }));
+                  setNewDeptHead((prev) => ({ ...prev, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) }));
                 }}
                 style={fieldStyle}
               />
@@ -2054,7 +2054,7 @@ export default function ServiceDepartments({
                     value={newEmployee.name}
                     onChange={(e) => {
                       setActionError('');
-                      setNewEmployee((prev) => ({ ...prev, name: e.target.value }));
+                      setNewEmployee((prev) => ({ ...prev, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) }));
                     }}
                     style={fieldStyle}
                   />

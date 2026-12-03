@@ -3128,10 +3128,12 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                           <label className={styles.formLabel}>Support Contact Phone</label>
                           <input
                             type="tel"
+                            inputMode="numeric"
+                            maxLength={10}
                             className={styles.formInput}
                             value={platformSettings.supportPhone}
-                            onChange={(e) => setPlatformSettings({ ...platformSettings, supportPhone: e.target.value })}
-                            placeholder="e.g. +91 98765 43210"
+                            onChange={(e) => setPlatformSettings({ ...platformSettings, supportPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                            placeholder="e.g. 9876543210"
                           />
                           <p className={styles.formHelper}>Direct technical assistance contact phone number.</p>
                         </div>

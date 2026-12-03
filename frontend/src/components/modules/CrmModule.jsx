@@ -24,6 +24,19 @@ import LeadConversionModal from '../crm/LeadConversionModal';
 import OpportunityWorkspaceModal from '../crm/OpportunityWorkspaceModal';
 import { useCompanyAuth } from '../../hooks/useCompanyAuth';
 import { useCompanyAccess } from '../../hooks/useCompanyAccess';
+import {
+  sanitizePhone10,
+  isValidPhone10,
+  sanitizePersonName,
+  isValidPersonName,
+  sanitizeDecimal,
+  sanitizePincode,
+  isValidPincode,
+  sanitizeGstin,
+  isValidGstin,
+  sanitizePan,
+  isValidPan,
+} from '../../lib/form-validation';
 
 const formatLeadValue = (value) => {
   if (value === '' || value === null || value === undefined) return '—';
@@ -615,12 +628,20 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       showToast('Validation Error', 'Lead contact name and email are required.', 'danger');
       return;
     }
+    if (!isValidPersonName(newLeadForm.name)) {
+      showToast('Validation Error', 'Contact Full Name must contain only letters (2-100 characters).', 'danger');
+      return;
+    }
     if (!newLeadForm.assignedTo || !newLeadForm.assignedTo.trim()) {
       showToast('Validation Error', 'Please select an Assigned Sales Executive / Employee.', 'danger');
       return;
     }
-    if (newLeadForm.phone && newLeadForm.phone.length !== 10) {
-      showToast('Validation Error', 'Phone number must be exactly 10 digits.', 'danger');
+    if (newLeadForm.phone && !isValidPhone10(newLeadForm.phone)) {
+      showToast('Validation Error', 'Phone number must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
+      return;
+    }
+    if (newLeadForm.value && Number.isNaN(Number(newLeadForm.value))) {
+      showToast('Validation Error', 'Estimated Deal Value must be a valid number.', 'danger');
       return;
     }
     setIsSavingLead(true);
@@ -832,8 +853,28 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
   const handleCreateCustomer = async (e) => {
     e.preventDefault();
-    if (!customerForm.companyName) {
+    if (!customerForm.companyName?.trim()) {
       showToast('Validation Error', 'Company name is required.', 'danger');
+      return;
+    }
+    if (customerForm.contactPerson && !isValidPersonName(customerForm.contactPerson)) {
+      showToast('Validation Error', 'Primary Contact Person must contain only letters (2-100 characters).', 'danger');
+      return;
+    }
+    if (customerForm.phone && !isValidPhone10(customerForm.phone)) {
+      showToast('Validation Error', 'Mobile / Phone number must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
+      return;
+    }
+    if (customerForm.gstin && !isValidGstin(customerForm.gstin)) {
+      showToast('Validation Error', 'GSTIN must be a valid 15-character code (e.g. 27AABCM1234F1Z9).', 'danger');
+      return;
+    }
+    if (customerForm.pan && !isValidPan(customerForm.pan)) {
+      showToast('Validation Error', 'PAN must be a valid 10-character code (e.g. ABCDE1234F).', 'danger');
+      return;
+    }
+    if (customerForm.pincode && !isValidPincode(customerForm.pincode)) {
+      showToast('Validation Error', 'PIN Code must be a valid 6-digit number.', 'danger');
       return;
     }
     setIsSavingCustomer(true);
@@ -1027,6 +1068,26 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     e.preventDefault();
     if (!editCustomerForm.companyName?.trim()) {
       showToast('Validation Error', 'Company name is required.', 'danger');
+      return;
+    }
+    if (editCustomerForm.contactPerson && !isValidPersonName(editCustomerForm.contactPerson)) {
+      showToast('Validation Error', 'Primary Contact Person must contain only letters (2-100 characters).', 'danger');
+      return;
+    }
+    if (editCustomerForm.phone && !isValidPhone10(editCustomerForm.phone)) {
+      showToast('Validation Error', 'Mobile / Phone number must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
+      return;
+    }
+    if (editCustomerForm.gstin && !isValidGstin(editCustomerForm.gstin)) {
+      showToast('Validation Error', 'GSTIN must be a valid 15-character code (e.g. 27AABCM1234F1Z9).', 'danger');
+      return;
+    }
+    if (editCustomerForm.pan && !isValidPan(editCustomerForm.pan)) {
+      showToast('Validation Error', 'PAN must be a valid 10-character code (e.g. ABCDE1234F).', 'danger');
+      return;
+    }
+    if (editCustomerForm.pincode && !isValidPincode(editCustomerForm.pincode)) {
+      showToast('Validation Error', 'PIN Code must be a valid 6-digit number.', 'danger');
       return;
     }
     setIsUpdatingCustomer(true);
@@ -1442,6 +1503,14 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       showToast('Validation Error', 'Contact name and company are required.', 'danger');
       return;
     }
+    if (!isValidPersonName(contactForm.name)) {
+      showToast('Validation Error', 'Contact Person Name must contain only letters (2-100 characters).', 'danger');
+      return;
+    }
+    if (contactForm.phone && !isValidPhone10(contactForm.phone)) {
+      showToast('Validation Error', 'Phone number must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
+      return;
+    }
     setIsSavingContact(true);
     try {
       const res = await api.post(`/companies/${activeCompany.id}/crm/contacts`, contactForm);
@@ -1520,6 +1589,14 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     e.preventDefault();
     if (!editContactForm.name.trim()) {
       showToast('Validation Error', 'Contact name is required.', 'danger');
+      return;
+    }
+    if (!isValidPersonName(editContactForm.name)) {
+      showToast('Validation Error', 'Contact Person Name must contain only letters (2-100 characters).', 'danger');
+      return;
+    }
+    if (editContactForm.phone && !isValidPhone10(editContactForm.phone)) {
+      showToast('Validation Error', 'Phone number must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
       return;
     }
     setIsUpdatingContact(true);
@@ -1847,6 +1924,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     e.preventDefault();
     if (!opportunityForm.title || !opportunityForm.companyName) {
       showToast('Validation Error', 'Opportunity title and company are required.', 'danger');
+      return;
+    }
+    if (opportunityForm.value && Number.isNaN(Number(String(opportunityForm.value).replace(/[₹,\s]/g, '')))) {
+      showToast('Validation Error', 'Estimated Deal Value must be a valid number.', 'danger');
       return;
     }
     setIsSavingOpportunity(true);
@@ -4115,9 +4196,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
             <input
               type="text"
               required
+              maxLength={100}
               placeholder="e.g. Ramesh Kulkarni"
               value={newLeadForm.name}
-              onChange={(e) => setNewLeadForm({ ...newLeadForm, name: e.target.value })}
+              onChange={(e) => setNewLeadForm({ ...newLeadForm, name: sanitizePersonName(e.target.value) })}
               style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a' }}
             />
           </div>
@@ -4163,18 +4245,18 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </div>
               <input
                 type="tel"
+                inputMode="numeric"
                 maxLength={10}
                 placeholder="e.g. 9876500000"
                 value={newLeadForm.phone}
                 onChange={(e) => {
-                  const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                  setNewLeadForm({ ...newLeadForm, phone: cleaned });
+                  setNewLeadForm({ ...newLeadForm, phone: sanitizePhone10(e.target.value) });
                 }}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a' }}
               />
-              {newLeadForm.phone && newLeadForm.phone.length > 0 && newLeadForm.phone.length < 10 && (
+              {newLeadForm.phone && !isValidPhone10(newLeadForm.phone) && (
                 <span style={{ fontSize: '0.72rem', color: '#dc2626', marginTop: '0.25rem', display: 'block' }}>
-                  Please enter 10 digits ({newLeadForm.phone.length}/10 entered)
+                  Enter a valid 10-digit mobile starting with 6-9 ({newLeadForm.phone.length}/10)
                 </span>
               )}
             </div>
@@ -4185,9 +4267,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </label>
               <input
                 type="text"
-                placeholder="e.g. ₹ 3,50,000"
+                inputMode="decimal"
+                placeholder="e.g. 350000"
                 value={newLeadForm.value}
-                onChange={(e) => setNewLeadForm({ ...newLeadForm, value: e.target.value })}
+                onChange={(e) => setNewLeadForm({ ...newLeadForm, value: sanitizeDecimal(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a' }}
               />
             </div>
@@ -5170,9 +5253,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </label>
               <input
                 type="text"
+                maxLength={15}
                 placeholder="e.g. 27AABCM1234F1Z9"
                 value={customerForm.gstin}
-                onChange={(e) => setCustomerForm({ ...customerForm, gstin: e.target.value.toUpperCase() })}
+                onChange={(e) => setCustomerForm({ ...customerForm, gstin: sanitizeGstin(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontFamily: 'monospace' }}
               />
             </div>
@@ -5183,9 +5267,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </label>
               <input
                 type="text"
+                maxLength={10}
                 placeholder="e.g. ABCDE1234F"
                 value={customerForm.pan}
-                onChange={(e) => setCustomerForm({ ...customerForm, pan: e.target.value.toUpperCase() })}
+                onChange={(e) => setCustomerForm({ ...customerForm, pan: sanitizePan(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontFamily: 'monospace' }}
               />
             </div>
@@ -5216,9 +5301,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </label>
               <input
                 type="text"
+                maxLength={100}
                 placeholder="e.g. Anand Mahindra"
                 value={customerForm.contactPerson}
-                onChange={(e) => setCustomerForm({ ...customerForm, contactPerson: e.target.value })}
+                onChange={(e) => setCustomerForm({ ...customerForm, contactPerson: sanitizePersonName(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
               />
             </div>
@@ -5243,10 +5329,12 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 Mobile / Phone Number
               </label>
               <input
-                type="text"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
                 placeholder="e.g. 9876543210"
                 value={customerForm.phone}
-                onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                onChange={(e) => setCustomerForm({ ...customerForm, phone: sanitizePhone10(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
               />
             </div>
@@ -5278,9 +5366,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="text"
+                  maxLength={60}
                   placeholder="e.g. Mumbai / Delhi"
                   value={customerForm.city}
-                  onChange={(e) => setCustomerForm({ ...customerForm, city: e.target.value })}
+                  onChange={(e) => setCustomerForm({ ...customerForm, city: sanitizePersonName(e.target.value, 60) })}
                   style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
                 />
               </div>
@@ -5291,9 +5380,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="text"
+                  maxLength={60}
                   placeholder="e.g. Maharashtra"
                   value={customerForm.state}
-                  onChange={(e) => setCustomerForm({ ...customerForm, state: e.target.value })}
+                  onChange={(e) => setCustomerForm({ ...customerForm, state: sanitizePersonName(e.target.value, 60) })}
                   style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
                 />
               </div>
@@ -5304,9 +5394,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={6}
                   placeholder="e.g. 400001"
                   value={customerForm.pincode}
-                  onChange={(e) => setCustomerForm({ ...customerForm, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                  onChange={(e) => setCustomerForm({ ...customerForm, pincode: sanitizePincode(e.target.value) })}
                   style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
                 />
               </div>
@@ -6561,8 +6653,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="text"
+                  maxLength={15}
                   value={editCustomerForm.gstin}
-                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, gstin: e.target.value.toUpperCase() })}
+                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, gstin: sanitizeGstin(e.target.value) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontFamily: 'monospace' }}
                 />
               </div>
@@ -6575,8 +6668,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   value={editCustomerForm.contactPerson}
-                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, contactPerson: e.target.value })}
+                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, contactPerson: sanitizePersonName(e.target.value) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
                 />
               </div>
@@ -6600,9 +6694,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                   Mobile / Phone Number
                 </label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={editCustomerForm.phone}
-                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, phone: sanitizePhone10(e.target.value) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
                 />
               </div>
@@ -6665,9 +6761,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="text"
+                  maxLength={10}
                   placeholder="e.g. ABCDE1234F"
                   value={editCustomerForm.pan}
-                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, pan: e.target.value.toUpperCase() })}
+                  onChange={(e) => setEditCustomerForm({ ...editCustomerForm, pan: sanitizePan(e.target.value) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontFamily: 'monospace' }}
                 />
               </div>
@@ -6725,9 +6822,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                   </label>
                   <input
                     type="text"
+                    maxLength={60}
                     placeholder="e.g. Mumbai"
                     value={editCustomerForm.city}
-                    onChange={(e) => setEditCustomerForm({ ...editCustomerForm, city: e.target.value })}
+                    onChange={(e) => setEditCustomerForm({ ...editCustomerForm, city: sanitizePersonName(e.target.value, 60) })}
                     style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
                   />
                 </div>
@@ -6738,9 +6836,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                   </label>
                   <input
                     type="text"
+                    maxLength={60}
                     placeholder="e.g. Maharashtra"
                     value={editCustomerForm.state}
-                    onChange={(e) => setEditCustomerForm({ ...editCustomerForm, state: e.target.value })}
+                    onChange={(e) => setEditCustomerForm({ ...editCustomerForm, state: sanitizePersonName(e.target.value, 60) })}
                     style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
                   />
                 </div>
@@ -6751,9 +6850,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={6}
                     placeholder="e.g. 400001"
                     value={editCustomerForm.pincode}
-                    onChange={(e) => setEditCustomerForm({ ...editCustomerForm, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                    onChange={(e) => setEditCustomerForm({ ...editCustomerForm, pincode: sanitizePincode(e.target.value) })}
                     style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
                   />
                 </div>
@@ -6934,9 +7035,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               <input
                 type="text"
                 required
+                maxLength={100}
                 placeholder="e.g. Anand Mahindra / Priya Sharma"
                 value={contactForm.name}
-                onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                onChange={(e) => setContactForm({ ...contactForm, name: sanitizePersonName(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
               />
             </div>
@@ -7022,10 +7124,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </label>
               <input
                 type="tel"
+                inputMode="numeric"
                 maxLength={10}
                 placeholder="e.g. 9876543210"
                 value={contactForm.phone}
-                onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                onChange={(e) => setContactForm({ ...contactForm, phone: sanitizePhone10(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
               />
             </div>
@@ -7381,8 +7484,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 <input
                   type="text"
                   required
+                  maxLength={100}
                   value={editContactForm.name}
-                  onChange={(e) => setEditContactForm({ ...editContactForm, name: e.target.value })}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, name: sanitizePersonName(e.target.value) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
                 />
               </div>
@@ -7453,9 +7557,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
                   maxLength={10}
                   value={editContactForm.phone}
-                  onChange={(e) => setEditContactForm({ ...editContactForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, phone: sanitizePhone10(e.target.value) })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff' }}
                 />
               </div>
@@ -7571,9 +7676,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </label>
               <input
                 type="text"
-                placeholder="e.g. ₹ 12,50,000"
+                inputMode="decimal"
+                placeholder="e.g. 1250000"
                 value={opportunityForm.value}
-                onChange={(e) => setOpportunityForm({ ...opportunityForm, value: e.target.value })}
+                onChange={(e) => setOpportunityForm({ ...opportunityForm, value: sanitizeDecimal(e.target.value) })}
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
               />
             </div>

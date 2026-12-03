@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Modal from '../ui/Modal';
+import { sanitizePhone10, isValidPhone10, sanitizeDecimal } from '../../lib/form-validation';
 
 export default function OpportunityWorkspaceModal({
   isOpen,
@@ -237,10 +238,11 @@ export default function OpportunityWorkspaceModal({
               </label>
               <input
                 type="text"
+                inputMode="decimal"
                 disabled={isFinalized}
-                placeholder="e.g. ₹ 8,50,000"
+                placeholder="e.g. 850000"
                 value={manageOppForm.value}
-                onChange={(e) => setManageOppForm({ ...manageOppForm, value: e.target.value })}
+                onChange={(e) => setManageOppForm({ ...manageOppForm, value: sanitizeDecimal(e.target.value) })}
                 style={{
                   width: '100%',
                   padding: '0.6rem 0.85rem',
@@ -478,9 +480,11 @@ export default function OpportunityWorkspaceModal({
               <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   placeholder="Enter WhatsApp Number (e.g. 9876543210)"
                   value={manageOppForm.whatsappPhone || ''}
-                  onChange={(e) => setManageOppForm({ ...manageOppForm, whatsappPhone: e.target.value })}
+                  onChange={(e) => setManageOppForm({ ...manageOppForm, whatsappPhone: sanitizePhone10(e.target.value) })}
                   style={{
                     flex: '1 1 210px',
                     padding: '0.55rem 0.85rem',

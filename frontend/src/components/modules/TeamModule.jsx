@@ -261,7 +261,7 @@ export default function TeamModule({ activeCompany, currentUser, showToast, init
         <form onSubmit={handleCreateEmployee} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
           <div>
             <label htmlFor="employee-name" style={labelStyle}>Full Name *</label>
-            <input id="employee-name" required maxLength={100} autoComplete="name" value={newEmployee.name} onChange={(event) => setNewEmployee({ ...newEmployee, name: event.target.value })} style={inputStyle} />
+            <input id="employee-name" required maxLength={100} autoComplete="name" value={newEmployee.name} onChange={(event) => setNewEmployee({ ...newEmployee, name: event.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) })} style={inputStyle} />
           </div>
           <div>
             <label htmlFor="employee-email" style={labelStyle}>Login ID / Work Email *</label>
