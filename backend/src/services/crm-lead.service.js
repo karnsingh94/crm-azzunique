@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import prisma from '../config/prisma.js';
 import { isUuid } from '../utils/uuid.js';
 import { notificationService } from './notification.service.js';
@@ -128,6 +129,11 @@ function formatLead(lead) {
     convertedById: lead.convertedById || null,
     convertedByName: lead.convertedByName || null,
     convertedCustomerId: lead.convertedCustomerId || null,
+    finalSubmitted: Boolean(lead.finalSubmitted),
+    finalSubmittedAt: lead.finalSubmittedAt ? lead.finalSubmittedAt.toISOString() : null,
+    finalSubmittedById: lead.finalSubmittedById || null,
+    finalSubmittedByName: lead.finalSubmittedByName || null,
+    clientUpdates: Array.isArray(lead.clientUpdates) ? lead.clientUpdates : [],
     status: lead.status,
     date: lead.createdAt.toISOString().slice(0, 10),
     createdAt: lead.createdAt.toISOString(),
@@ -197,11 +203,27 @@ export const crmLeadService = {
     };
   },
 
-  async list(companyId) {
+  async list(companyId, currentUser = {}) {
+    const where = { companyId };
+    if (currentUser?.role === 'EMPLOYEE') {
+      where.finalSubmitted = false;
+    }
     const leads = await prisma.lead.findMany({
-      where: { companyId },
+      where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+
+    if (currentUser?.role === 'EMPLOYEE') {
+      const empName = String(currentUser.name || '').trim().toLowerCase();
+      const empEmail = String(currentUser.email || '').trim().toLowerCase();
+      return leads
+        .filter((l) => {
+          const assignee = String(l.assignedTo || '').trim().toLowerCase();
+          return Boolean(assignee && ((empName && assignee === empName) || (empEmail && assignee === empEmail)));
+        })
+        .map(formatLead);
+    }
+
     return leads.map(formatLead);
   },
 
@@ -256,14 +278,62 @@ export const crmLeadService = {
 
   async update(companyId, id, data, currentUser = {}) {
     const leadId = parseLeadId(id);
+    const hasClientUpdate = typeof data?.addClientUpdate === 'string' && data.addClientUpdate.trim().length > 0;
+    const isFinalSubmit = data?.finalSubmit === true;
     const leadData = normalizeLeadInput(data, { partial: true });
-    if (Object.keys(leadData).length === 0) throw leadError('Provide at least one lead field to update.', 400);
+
+    if (Object.keys(leadData).length === 0 && !hasClientUpdate && !isFinalSubmit) {
+      throw leadError('Provide at least one lead field to update.', 400);
+    }
 
     const existing = await prisma.lead.findFirst({ where: { id: leadId, companyId } });
     if (!existing) throw leadError('Lead not found for this company.', 404);
 
+    if (existing.finalSubmitted) {
+      throw leadError('This lead is Final Submitted and locked. No further changes are allowed.', 400);
+    }
+
     if (existing.status === 'WON' || existing.status === 'LOST') {
       throw leadError(`This lead is already finalized as ${existing.status} and cannot be modified.`, 400);
+    }
+
+    // Reassignment guard: only managers can assign, and an In-Process lead cannot be reassigned away
+    if (leadData.assignedTo !== undefined && String(leadData.assignedTo || '').trim() !== String(existing.assignedTo || '').trim()) {
+      if (currentUser?.role === 'EMPLOYEE') {
+        throw leadError('Only Team Leader, Department Head, or Company Admin can assign leads.', 403);
+      }
+      const existingUpdates = Array.isArray(existing.clientUpdates) ? existing.clientUpdates : [];
+      const isInProcess = Boolean(
+        existing.assignedTo &&
+        (existing.status !== 'NEW' || existingUpdates.length > 0 || existing.convertedCustomerId)
+      );
+      if (isInProcess) {
+        throw leadError(`This lead is already In Process with ${existing.assignedTo} and cannot be reassigned to another employee.`, 400);
+      }
+    }
+
+    if (hasClientUpdate) {
+      const existingUpdates = Array.isArray(existing.clientUpdates) ? existing.clientUpdates : [];
+      leadData.clientUpdates = [
+        ...existingUpdates,
+        {
+          id: crypto.randomUUID(),
+          note: data.addClientUpdate.trim(),
+          authorName: currentUser.name || currentUser.organizationName || 'Representative',
+          authorRole: currentUser.role || 'EMPLOYEE',
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      if (existing.status === 'NEW' && leadData.status === undefined) {
+        leadData.status = 'CONTACTED';
+      }
+    }
+
+    if (isFinalSubmit) {
+      leadData.finalSubmitted = true;
+      leadData.finalSubmittedAt = new Date();
+      leadData.finalSubmittedById = currentUser.userId || currentUser.id ? String(currentUser.userId || currentUser.id) : null;
+      leadData.finalSubmittedByName = currentUser.name || currentUser.organizationName || 'Representative';
     }
 
     const lead = await prisma.lead.update({
@@ -412,6 +482,9 @@ export const crmLeadService = {
   },
 
   async convert(companyId, id, data, currentUser = {}) {
+    if (currentUser?.role === 'EMPLOYEE') {
+      throw leadError('Only Team Leader, Department Head, or Company Admin can approve or convert leads to Customers.', 403);
+    }
     const leadId = parseLeadId(id);
     const existing = await prisma.lead.findFirst({ where: { id: leadId, companyId } });
     if (!existing) throw leadError('Lead not found for this company.', 404);
@@ -466,7 +539,9 @@ export const crmLeadService = {
       });
 
       if (existingCust) {
-        customer = existingCust;
+        customer = assignedTo && existingCust.assignedTo !== assignedTo
+          ? await prisma.crmCustomer.update({ where: { id: existingCust.id }, data: { assignedTo } })
+          : existingCust;
       } else {
         // 1. Create Customer only (Contact and Opportunity are converted step-by-step by user)
         customer = await prisma.crmCustomer.create({

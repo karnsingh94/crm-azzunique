@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Modal from '../ui/Modal';
+import ClientUpdatesPanel from './ClientUpdatesPanel';
 import { sanitizePhone10, isValidPhone10, sanitizeDecimal } from '../../lib/form-validation';
 
 export default function OpportunityWorkspaceModal({
@@ -22,10 +23,13 @@ export default function OpportunityWorkspaceModal({
   onSendProformaWhatsApp = null,
   isSendingOppWhatsApp = false,
   onSendOpportunityWhatsApp = null,
+  onAddClientUpdate = null,
+  onFinalSubmit = null,
+  isManagerRole = true,
 }) {
   if (!viewingOpportunity) return null;
 
-  const isFinalized = viewingOpportunity?.stage === 'WON' || viewingOpportunity?.stage === 'LOST';
+  const isFinalized = viewingOpportunity?.stage === 'WON' || viewingOpportunity?.stage === 'LOST' || Boolean(viewingOpportunity?.finalSubmitted);
   const currentStage = isFinalized ? viewingOpportunity.stage : (manageOppForm?.stage || viewingOpportunity?.stage);
   const hasProposal = Boolean(existingQuotation) || ['PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'].includes(viewingOpportunity?.stage);
 
@@ -148,15 +152,14 @@ export default function OpportunityWorkspaceModal({
               manageOppForm.stage === 'WON'
                 ? '#f0fdf4'
                 : manageOppForm.stage === 'LOST'
-                ? '#fef2f2'
-                : '#f8fafc',
-            border: `1px solid ${
-              manageOppForm.stage === 'WON'
+                  ? '#fef2f2'
+                  : '#f8fafc',
+            border: `1px solid ${manageOppForm.stage === 'WON'
                 ? '#bbf7d0'
                 : manageOppForm.stage === 'LOST'
-                ? '#fecaca'
-                : '#e2e8f0'
-            }`,
+                  ? '#fecaca'
+                  : '#e2e8f0'
+              }`,
           }}
         >
           <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#1e293b' }}>
@@ -518,12 +521,24 @@ export default function OpportunityWorkspaceModal({
                   {isSendingOppWhatsApp
                     ? 'Sending...'
                     : currentStage === 'NEGOTIATION'
-                    ? 'Send Negotiation on WhatsApp'
-                    : 'Send Proposal on WhatsApp'}
+                      ? 'Send Negotiation on WhatsApp'
+                      : 'Send Proposal on WhatsApp'}
                 </button>
               </div>
             </div>
           )}
+
+          {/* Client Updates & Final Submit */}
+          <ClientUpdatesPanel
+            updates={viewingOpportunity.clientUpdates || []}
+            finalSubmitted={Boolean(viewingOpportunity.finalSubmitted)}
+            finalSubmittedByName={viewingOpportunity.finalSubmittedByName || ''}
+            finalSubmittedAt={viewingOpportunity.finalSubmittedAt || ''}
+            isLocked={isFinalized}
+            entityLabel="Opportunity"
+            onAddUpdate={onAddClientUpdate ? (note) => onAddClientUpdate(viewingOpportunity.id, note) : null}
+            onFinalSubmit={onFinalSubmit ? () => onFinalSubmit(viewingOpportunity.id) : null}
+          />
 
           {/* Action buttons row */}
           <div
@@ -561,7 +576,7 @@ export default function OpportunityWorkspaceModal({
                 </Link>
               )}
 
-              {!isFinalized && (
+              {!isFinalized && isManagerRole && (
                 <>
                   <button
                     type="button"

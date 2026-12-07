@@ -334,8 +334,8 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
   const handleLogoutClick = async () => {
     setShowProfileMenu(false);
     try {
-      await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
-    } catch {}
+      await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => { });
+    } catch { }
     clearStoredSession();
     showToast('Session Terminated', 'Super Admin logged out safely.', 'info');
     router.replace('/login');
@@ -412,7 +412,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
   const [serviceForm, setServiceForm] = useState({ name: '', code: '', description: '', order_no: 8 });
   const [moduleForm, setModuleForm] = useState({ name: '', code: '', description: '', icon: 'layers', order_no: 1 });
   const [subModuleForm, setSubModuleForm] = useState({ name: '', code: '', order_no: 1 });
-  
+
   // Client Form & Permission tree state
   const [clientForm, setClientForm] = useState({
     name: '',
@@ -517,7 +517,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
         try {
           const parsed = JSON.parse(savedGeneral);
           setPlatformSettings(prev => ({ ...prev, ...parsed }));
-        } catch {}
+        } catch { }
       }
 
       // Check system color scheme preference
@@ -541,7 +541,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
           mql.removeListener(handleMediaChange);
         }
       };
-    } catch {}
+    } catch { }
   }, []);
 
   // Synchronize document-level theme attribute
@@ -703,9 +703,9 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
     const storedToken =
       typeof window !== 'undefined'
         ? localStorage.getItem('azzunique_super_token') ||
-          sessionStorage.getItem('azzunique_super_token') ||
-          localStorage.getItem('azzuniqe_super_token') ||
-          sessionStorage.getItem('azzuniqe_super_token')
+        sessionStorage.getItem('azzunique_super_token') ||
+        localStorage.getItem('azzuniqe_super_token') ||
+        sessionStorage.getItem('azzuniqe_super_token')
         : null;
 
     // Check storage first for instant response
@@ -726,7 +726,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
               break;
             }
           }
-        } catch {}
+        } catch { }
       }
     }
 
@@ -921,7 +921,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
           try {
             localStorage.removeItem('cached_company_data');
             localStorage.setItem('azzunique_catalog_updated', String(Date.now()));
-          } catch {}
+          } catch { }
         }
         fetchData(true);
         if (selectedService && selectedService.id === id) {
@@ -1097,7 +1097,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
           try {
             localStorage.removeItem('cached_company_data');
             localStorage.setItem('azzunique_catalog_updated', String(Date.now()));
-          } catch {}
+          } catch { }
         }
         fetchData(true);
         if (selectedService) handleOpenServiceDetail(selectedService.id, false);
@@ -1149,7 +1149,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
           try {
             localStorage.removeItem('cached_company_data');
             localStorage.setItem('azzunique_catalog_updated', String(Date.now()));
-          } catch {}
+          } catch { }
         }
         fetchData(true);
         if (selectedService) handleOpenServiceDetail(selectedService.id, false);
@@ -1195,7 +1195,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
         });
         setClientLeadIntegrations(prev => ({ ...prev, ...mapped }));
       }
-    } catch {}
+    } catch { }
   };
 
   // Open dedicated PERMISSIONS-ONLY view (Section 2 only)
@@ -1568,9 +1568,8 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
         {toasts.map(t => (
           <div
             key={t.id}
-            className={`${styles.toast} ${
-              t.type === 'success' ? styles.toastSuccess : t.type === 'danger' ? styles.toastDanger : styles.toastInfo
-            }`}
+            className={`${styles.toast} ${t.type === 'success' ? styles.toastSuccess : t.type === 'danger' ? styles.toastDanger : styles.toastInfo
+              }`}
           >
             <span className={styles.toastIcon}>
               {t.type === 'success' ? '✅' : t.type === 'danger' ? '⛔' : 'ℹ️'}
@@ -1619,7 +1618,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
           }}
         >
           <div className={styles.navSectionTitle}>Navigation</div>
-          
+
           <Link
             href="/super-admin/dashboard"
             className={`${styles.navItem} ${activeTab === 'dashboard' ? styles.navItemActive : ''}`}
@@ -2181,7 +2180,7 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
                       <h3 className={styles.detailTitle}>{selectedService.name}</h3>
                       <span className={styles.serviceCode}>{selectedService.code}</span>
-                      
+
                       <div
                         className={styles.toggleWrapper}
                         onClick={(e) => handleToggleServiceStatus(selectedService.id, selectedService.name, selectedService.status, e)}
@@ -3688,19 +3687,19 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                   {clientModalMode === 'permissions'
                     ? `🛡️ Manage Permissions: ${editingClient?.organization_name || clientForm.organization_name || 'Client'}`
                     : clientModalMode === 'details'
-                    ? `✏️ Edit Company Profile: ${editingClient?.organization_name || clientForm.organization_name || 'Client'}`
-                    : clientModalMode === 'integrations'
-                    ? `⚡ Lead Channels & API Credentials: ${editingClient?.organization_name || clientForm.organization_name || 'Client'}`
-                    : '✨ Create New Admin / Client Panel'}
+                      ? `✏️ Edit Company Profile: ${editingClient?.organization_name || clientForm.organization_name || 'Client'}`
+                      : clientModalMode === 'integrations'
+                        ? `⚡ Lead Channels & API Credentials: ${editingClient?.organization_name || clientForm.organization_name || 'Client'}`
+                        : '✨ Create New Admin / Client Panel'}
                 </h3>
                 <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
                   {clientModalMode === 'permissions'
                     ? `Configure permitted Core Services, Modules, and Sub-Modules for "${editingClient?.organization_name || clientForm.organization_name || 'this company'}"`
                     : clientModalMode === 'details'
-                    ? 'Update company profile, admin contact, and login credentials'
-                    : clientModalMode === 'integrations'
-                    ? 'Connect IndiaMART, Meta (Facebook / Instagram), and Webhooks for automated lead capture'
-                    : 'Assign company details, granular permissions, and external lead API channels'}
+                      ? 'Update company profile, admin contact, and login credentials'
+                      : clientModalMode === 'integrations'
+                        ? 'Connect IndiaMART, Meta (Facebook / Instagram), and Webhooks for automated lead capture'
+                        : 'Assign company details, granular permissions, and external lead API channels'}
                 </span>
               </div>
               <button className={styles.closeBtn} onClick={() => setShowClientModal(false)}>&times;</button>
@@ -4141,11 +4140,11 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                       Select <strong>Full Service</strong> for all modules, or choose <strong>CUSTOM</strong> to select specific feature sub-modules.
                     </p>
 
-                <PermissionHierarchyTree
-                  catalog={accessCatalog}
-                  value={clientAccessTree}
-                  onChange={setClientAccessTree}
-                />
+                    <PermissionHierarchyTree
+                      catalog={accessCatalog}
+                      value={clientAccessTree}
+                      onChange={setClientAccessTree}
+                    />
                   </>
                 )}
 
@@ -4752,10 +4751,10 @@ export default function SuperAdminPortal({ initialTab, initialServiceId }) {
                   {clientModalMode === 'permissions'
                     ? 'Save Permissions'
                     : clientModalMode === 'details'
-                    ? 'Save Details'
-                    : clientModalMode === 'integrations'
-                    ? 'Save Lead Integrations'
-                    : 'Provision Client Panel'}
+                      ? 'Save Details'
+                      : clientModalMode === 'integrations'
+                        ? 'Save Lead Integrations'
+                        : 'Provision Client Panel'}
                 </button>
               </div>
             </form>

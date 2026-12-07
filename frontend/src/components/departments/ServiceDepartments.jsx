@@ -1024,282 +1024,282 @@ export default function ServiceDepartments({
             >
               <div className="resp-modal-body" style={{ padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.9rem' }}>
-            {/* Full Name */}
-            <div>
-              <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
-                Full Name *
-              </label>
-              <input
-                required
-                maxLength={100}
-                placeholder="e.g. Anand Sharma"
-                value={newDeptHead.name}
-                onChange={(e) => {
-                  setActionError('');
-                  setNewDeptHead((prev) => ({ ...prev, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) }));
-                }}
-                style={fieldStyle}
-              />
-            </div>
-
-            {/* Login Email */}
-            <div>
-              <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
-                Login ID / Work Email {editingDeptHeadId ? '(Immutable)' : '*'}
-              </label>
-              <input
-                required
-                type="email"
-                disabled={Boolean(editingDeptHeadId)}
-                maxLength={254}
-                placeholder="e.g. anand@company.com"
-                value={newDeptHead.email}
-                onChange={(e) => {
-                  setActionError('');
-                  setNewDeptHead((prev) => ({ ...prev, email: e.target.value }));
-                }}
-                style={{
-                  ...fieldStyle,
-                  ...(editingDeptHeadId ? { background: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' } : {}),
-                }}
-              />
-            </div>
-
-            {/* Mobile / Phone Number */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
-                  Mobile / Phone Number *
-                </label>
-                <span style={{ fontSize: '0.73rem', color: (newDeptHead.phone || '').length === 10 ? '#16a34a' : '#64748b', fontWeight: 600 }}>
-                  {(newDeptHead.phone || '').length} / 10 digits
-                </span>
-              </div>
-              <input
-                required
-                type="tel"
-                maxLength={10}
-                placeholder="e.g. 9876543210 (10 digits)"
-                value={newDeptHead.phone || ''}
-                onChange={(e) => {
-                  setActionError('');
-                  const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                  setNewDeptHead((prev) => ({ ...prev, phone: val }));
-                }}
-                style={fieldStyle}
-              />
-              {newDeptHead.phone && newDeptHead.phone.length > 0 && !/^[6-9]/.test(newDeptHead.phone) && (
-                <div style={{ fontSize: '0.74rem', color: '#ef4444', marginTop: '0.25rem', fontWeight: 600 }}>
-                  ⚠️ Must start with 6, 7, 8, or 9 (starts with 5 or below rejected)
-                </div>
-              )}
-              {newDeptHead.phone && newDeptHead.phone.length > 0 && newDeptHead.phone.length < 10 && /^[6-9]/.test(newDeptHead.phone) && (
-                <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '0.25rem' }}>
-                  Enter remaining {10 - newDeptHead.phone.length} digits
-                </div>
-              )}
-            </div>
-
-            {/* Designation */}
-            <div>
-              <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
-                Designation
-              </label>
-              <input
-                maxLength={100}
-                placeholder="e.g. Head of Sales"
-                value={newDeptHead.role}
-                onChange={(e) => {
-                  setActionError('');
-                  setNewDeptHead((prev) => ({ ...prev, role: e.target.value }));
-                }}
-                style={fieldStyle}
-              />
-            </div>
-          </div>
-
-          {/* Password with Show/Hide and SuperAdmin Live Validation */}
-          <div style={{ maxWidth: '440px' }}>
-            <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
-              {editingDeptHeadId ? 'New Password (leave blank to keep current)' : 'Password (8+ chars) *'}
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                required={!editingDeptHeadId}
-                type={showDeptHeadPassword ? 'text' : 'password'}
-                minLength={editingDeptHeadId ? 0 : 8}
-                maxLength={128}
-                placeholder={editingDeptHeadId ? '•••••••• (leave blank to keep current)' : 'e.g. DeptHead@2026!'}
-                value={newDeptHead.password}
-                onChange={(e) => {
-                  setActionError('');
-                  setNewDeptHead((prev) => ({ ...prev, password: e.target.value }));
-                }}
-                style={{ ...fieldStyle, paddingRight: '4.75rem', marginTop: 0 }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowDeptHeadPassword(!showDeptHeadPassword)}
-                style={{
-                  position: 'absolute',
-                  right: '0.65rem',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748b',
-                  cursor: 'pointer',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.25rem 0.45rem',
-                  borderRadius: '6px',
-                  userSelect: 'none',
-                }}
-                title={showDeptHeadPassword ? 'Hide password' : 'Show password'}
-                aria-label={showDeptHeadPassword ? 'Hide password' : 'Show password'}
-              >
-                {showDeptHeadPassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
-                <span>{showDeptHeadPassword ? 'Hide' : 'Show'}</span>
-              </button>
-            </div>
-
-            {/* Live Password Rules Indicator */}
-            {(!editingDeptHeadId || (newDeptHead.password && newDeptHead.password.length > 0)) && (
-              <div style={{
-                marginTop: '0.45rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.22rem',
-                fontSize: '0.73rem',
-                padding: '0.5rem 0.65rem',
-                borderRadius: '8px',
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-              }}>
-                <span style={{
-                  color: (newDeptHead.password || '').length >= 8 ? '#16a34a' : '#64748b',
-                  fontWeight: (newDeptHead.password || '').length >= 8 ? 700 : 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                }}>
-                  <span>{(newDeptHead.password || '').length >= 8 ? '✅' : '○'}</span> At least 8 characters
-                </span>
-                <span style={{
-                  color: /[A-Z]/.test(newDeptHead.password || '') ? '#16a34a' : '#64748b',
-                  fontWeight: /[A-Z]/.test(newDeptHead.password || '') ? 700 : 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                }}>
-                  <span>{/[A-Z]/.test(newDeptHead.password || '') ? '✅' : '○'}</span> At least 1 uppercase letter (A-Z)
-                </span>
-                <span style={{
-                  color: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(newDeptHead.password || '') ? '#16a34a' : '#64748b',
-                  fontWeight: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(newDeptHead.password || '') ? 700 : 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                }}>
-                  <span>{/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(newDeptHead.password || '') ? '✅' : '○'}</span> At least 1 special character (!@#$%^&* etc.)
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Department Head Permissions Tree */}
-          <div style={{ padding: '1.1rem 1.25rem', border: '1px solid #ebdfff', borderRadius: '12px', background: '#ffffff', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div>
-              <h4 style={{ margin: '0 0 0.35rem', color: '#0f172a', fontSize: '0.94rem', fontWeight: 800 }}>
-                Module Access Permissions (Hierarchy Tree)
-              </h4>
-              <p style={{ margin: 0, color: '#64748b', fontSize: '0.82rem' }}>
-                Select <strong>Full Service</strong> for all company-approved modules in {departmentName}, or choose <strong>CUSTOM</strong> to grant access to specific screens.
-              </p>
-            </div>
-
-            <PermissionHierarchyTree
-              catalog={permissionCatalog}
-              value={deptHeadPermissionTree}
-              fixedServiceId={teamData?.service?.id}
-              onChange={(tree) => {
-                setDeptHeadPermissionTree(tree);
-                setNewDeptHead((prev) => ({
-                  ...prev,
-                  permissions: {
-                    ...prev.permissions,
-                    featureAccess: getEmployeeFeatureAccess(tree, availableModules, teamData?.service?.id),
-                  },
-                }));
-              }}
-            />
-
-            {/* Department Management Permissions Cards */}
-            <div style={{ marginTop: '0.5rem', paddingTop: '1rem', borderTop: '1px solid #f1f5f9' }}>
-              <div style={{ marginBottom: '0.75rem' }}>
-                <h4 style={{ margin: '0 0 0.25rem', color: '#0f172a', fontSize: '0.92rem', fontWeight: 800 }}>
-                  Department Management Permissions
-                </h4>
-                <p style={{ margin: 0, color: '#64748b', fontSize: '0.81rem' }}>
-                  Choose which administrative management actions this Department Head can perform in {departmentName}.
-                </p>
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
-                gap: '0.75rem',
-              }}>
-                {DEPT_HEAD_PERMISSION_CONFIG.map(({ key, title, desc, icon }) => {
-                  const isChecked = newDeptHead.permissions[key] !== false;
-                  return (
-                    <label
-                      key={key}
-                      style={{
-                        display: 'flex',
-                        gap: '0.75rem',
-                        alignItems: 'flex-start',
-                        padding: '0.8rem 1rem',
-                        borderRadius: '10px',
-                        border: isChecked ? '1px solid #c4b5fd' : '1px solid #e2e8f0',
-                        background: isChecked ? '#faf5ff' : '#ffffff',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={(e) => setNewDeptHead((prev) => ({
-                          ...prev,
-                          permissions: { ...prev.permissions, [key]: e.target.checked },
-                        }))}
-                        style={{
-                          marginTop: '0.2rem',
-                          accentColor: '#7f22fe',
-                          width: '16px',
-                          height: '16px',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      />
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <span style={{ fontSize: '1rem' }}>{icon}</span>
-                          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
-                        </div>
-                        <span style={{ fontSize: '0.76rem', color: '#64748b', lineHeight: 1.4 }}>{desc}</span>
-                      </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.9rem' }}>
+                  {/* Full Name */}
+                  <div>
+                    <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
+                      Full Name *
                     </label>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+                    <input
+                      required
+                      maxLength={100}
+                      placeholder="e.g. Anand Sharma"
+                      value={newDeptHead.name}
+                      onChange={(e) => {
+                        setActionError('');
+                        setNewDeptHead((prev) => ({ ...prev, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) }));
+                      }}
+                      style={fieldStyle}
+                    />
+                  </div>
+
+                  {/* Login Email */}
+                  <div>
+                    <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
+                      Login ID / Work Email {editingDeptHeadId ? '(Immutable)' : '*'}
+                    </label>
+                    <input
+                      required
+                      type="email"
+                      disabled={Boolean(editingDeptHeadId)}
+                      maxLength={254}
+                      placeholder="e.g. anand@company.com"
+                      value={newDeptHead.email}
+                      onChange={(e) => {
+                        setActionError('');
+                        setNewDeptHead((prev) => ({ ...prev, email: e.target.value }));
+                      }}
+                      style={{
+                        ...fieldStyle,
+                        ...(editingDeptHeadId ? { background: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' } : {}),
+                      }}
+                    />
+                  </div>
+
+                  {/* Mobile / Phone Number */}
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                      <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
+                        Mobile / Phone Number *
+                      </label>
+                      <span style={{ fontSize: '0.73rem', color: (newDeptHead.phone || '').length === 10 ? '#16a34a' : '#64748b', fontWeight: 600 }}>
+                        {(newDeptHead.phone || '').length} / 10 digits
+                      </span>
+                    </div>
+                    <input
+                      required
+                      type="tel"
+                      maxLength={10}
+                      placeholder="e.g. 9876543210 (10 digits)"
+                      value={newDeptHead.phone || ''}
+                      onChange={(e) => {
+                        setActionError('');
+                        const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                        setNewDeptHead((prev) => ({ ...prev, phone: val }));
+                      }}
+                      style={fieldStyle}
+                    />
+                    {newDeptHead.phone && newDeptHead.phone.length > 0 && !/^[6-9]/.test(newDeptHead.phone) && (
+                      <div style={{ fontSize: '0.74rem', color: '#ef4444', marginTop: '0.25rem', fontWeight: 600 }}>
+                        ⚠️ Must start with 6, 7, 8, or 9 (starts with 5 or below rejected)
+                      </div>
+                    )}
+                    {newDeptHead.phone && newDeptHead.phone.length > 0 && newDeptHead.phone.length < 10 && /^[6-9]/.test(newDeptHead.phone) && (
+                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '0.25rem' }}>
+                        Enter remaining {10 - newDeptHead.phone.length} digits
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Designation */}
+                  <div>
+                    <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
+                      Designation
+                    </label>
+                    <input
+                      maxLength={100}
+                      placeholder="e.g. Head of Sales"
+                      value={newDeptHead.role}
+                      onChange={(e) => {
+                        setActionError('');
+                        setNewDeptHead((prev) => ({ ...prev, role: e.target.value }));
+                      }}
+                      style={fieldStyle}
+                    />
+                  </div>
+                </div>
+
+                {/* Password with Show/Hide and SuperAdmin Live Validation */}
+                <div style={{ maxWidth: '440px' }}>
+                  <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
+                    {editingDeptHeadId ? 'New Password (leave blank to keep current)' : 'Password (8+ chars) *'}
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      required={!editingDeptHeadId}
+                      type={showDeptHeadPassword ? 'text' : 'password'}
+                      minLength={editingDeptHeadId ? 0 : 8}
+                      maxLength={128}
+                      placeholder={editingDeptHeadId ? '•••••••• (leave blank to keep current)' : 'e.g. DeptHead@2026!'}
+                      value={newDeptHead.password}
+                      onChange={(e) => {
+                        setActionError('');
+                        setNewDeptHead((prev) => ({ ...prev, password: e.target.value }));
+                      }}
+                      style={{ ...fieldStyle, paddingRight: '4.75rem', marginTop: 0 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowDeptHeadPassword(!showDeptHeadPassword)}
+                      style={{
+                        position: 'absolute',
+                        right: '0.65rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        color: '#64748b',
+                        cursor: 'pointer',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.25rem 0.45rem',
+                        borderRadius: '6px',
+                        userSelect: 'none',
+                      }}
+                      title={showDeptHeadPassword ? 'Hide password' : 'Show password'}
+                      aria-label={showDeptHeadPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showDeptHeadPassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                      <span>{showDeptHeadPassword ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+
+                  {/* Live Password Rules Indicator */}
+                  {(!editingDeptHeadId || (newDeptHead.password && newDeptHead.password.length > 0)) && (
+                    <div style={{
+                      marginTop: '0.45rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.22rem',
+                      fontSize: '0.73rem',
+                      padding: '0.5rem 0.65rem',
+                      borderRadius: '8px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                    }}>
+                      <span style={{
+                        color: (newDeptHead.password || '').length >= 8 ? '#16a34a' : '#64748b',
+                        fontWeight: (newDeptHead.password || '').length >= 8 ? 700 : 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                      }}>
+                        <span>{(newDeptHead.password || '').length >= 8 ? '✅' : '○'}</span> At least 8 characters
+                      </span>
+                      <span style={{
+                        color: /[A-Z]/.test(newDeptHead.password || '') ? '#16a34a' : '#64748b',
+                        fontWeight: /[A-Z]/.test(newDeptHead.password || '') ? 700 : 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                      }}>
+                        <span>{/[A-Z]/.test(newDeptHead.password || '') ? '✅' : '○'}</span> At least 1 uppercase letter (A-Z)
+                      </span>
+                      <span style={{
+                        color: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(newDeptHead.password || '') ? '#16a34a' : '#64748b',
+                        fontWeight: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(newDeptHead.password || '') ? 700 : 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                      }}>
+                        <span>{/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(newDeptHead.password || '') ? '✅' : '○'}</span> At least 1 special character (!@#$%^&* etc.)
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Department Head Permissions Tree */}
+                <div style={{ padding: '1.1rem 1.25rem', border: '1px solid #ebdfff', borderRadius: '12px', background: '#ffffff', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  <div>
+                    <h4 style={{ margin: '0 0 0.35rem', color: '#0f172a', fontSize: '0.94rem', fontWeight: 800 }}>
+                      Module Access Permissions (Hierarchy Tree)
+                    </h4>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.82rem' }}>
+                      Select <strong>Full Service</strong> for all company-approved modules in {departmentName}, or choose <strong>CUSTOM</strong> to grant access to specific screens.
+                    </p>
+                  </div>
+
+                  <PermissionHierarchyTree
+                    catalog={permissionCatalog}
+                    value={deptHeadPermissionTree}
+                    fixedServiceId={teamData?.service?.id}
+                    onChange={(tree) => {
+                      setDeptHeadPermissionTree(tree);
+                      setNewDeptHead((prev) => ({
+                        ...prev,
+                        permissions: {
+                          ...prev.permissions,
+                          featureAccess: getEmployeeFeatureAccess(tree, availableModules, teamData?.service?.id),
+                        },
+                      }));
+                    }}
+                  />
+
+                  {/* Department Management Permissions Cards */}
+                  <div style={{ marginTop: '0.5rem', paddingTop: '1rem', borderTop: '1px solid #f1f5f9' }}>
+                    <div style={{ marginBottom: '0.75rem' }}>
+                      <h4 style={{ margin: '0 0 0.25rem', color: '#0f172a', fontSize: '0.92rem', fontWeight: 800 }}>
+                        Department Management Permissions
+                      </h4>
+                      <p style={{ margin: 0, color: '#64748b', fontSize: '0.81rem' }}>
+                        Choose which administrative management actions this Department Head can perform in {departmentName}.
+                      </p>
+                    </div>
+
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+                      gap: '0.75rem',
+                    }}>
+                      {DEPT_HEAD_PERMISSION_CONFIG.map(({ key, title, desc, icon }) => {
+                        const isChecked = newDeptHead.permissions[key] !== false;
+                        return (
+                          <label
+                            key={key}
+                            style={{
+                              display: 'flex',
+                              gap: '0.75rem',
+                              alignItems: 'flex-start',
+                              padding: '0.8rem 1rem',
+                              borderRadius: '10px',
+                              border: isChecked ? '1px solid #c4b5fd' : '1px solid #e2e8f0',
+                              background: isChecked ? '#faf5ff' : '#ffffff',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => setNewDeptHead((prev) => ({
+                                ...prev,
+                                permissions: { ...prev.permissions, [key]: e.target.checked },
+                              }))}
+                              style={{
+                                marginTop: '0.2rem',
+                                accentColor: '#7f22fe',
+                                width: '16px',
+                                height: '16px',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              }}
+                            />
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                <span style={{ fontSize: '1rem' }}>{icon}</span>
+                                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
+                              </div>
+                              <span style={{ fontSize: '0.76rem', color: '#64748b', lineHeight: 1.4 }}>{desc}</span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
 
               </div>
 
@@ -2045,269 +2045,269 @@ export default function ServiceDepartments({
                     <div className="resp-modal-body" style={{ padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
 
-                <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
-                  Employee Name *
-                  <input
-                    required
-                    maxLength={100}
-                    placeholder="e.g. Ramesh Kumar"
-                    value={newEmployee.name}
-                    onChange={(e) => {
-                      setActionError('');
-                      setNewEmployee((prev) => ({ ...prev, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) }));
-                    }}
-                    style={fieldStyle}
-                  />
-                </label>
-
-                <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
-                  Login ID / Work Email *
-                  <input
-                    required
-                    type="email"
-                    maxLength={254}
-                    placeholder="e.g. ramesh@company.com"
-                    value={newEmployee.email}
-                    onChange={(e) => {
-                      setActionError('');
-                      setNewEmployee((prev) => ({ ...prev, email: e.target.value }));
-                    }}
-                    style={fieldStyle}
-                  />
-                </label>
-
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
-                      Mobile / Phone Number
-                    </label>
-                    <span style={{ fontSize: '0.73rem', color: (newEmployee.phone || '').length === 10 ? '#16a34a' : '#64748b', fontWeight: 600 }}>
-                      {(newEmployee.phone || '').length} / 10 digits
-                    </span>
-                  </div>
-                  <input
-                    type="tel"
-                    maxLength={10}
-                    placeholder="e.g. 9876543210 (10 digits)"
-                    value={newEmployee.phone || ''}
-                    onChange={(e) => {
-                      setActionError('');
-                      const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                      setNewEmployee((prev) => ({ ...prev, phone: val }));
-                    }}
-                    style={fieldStyle}
-                  />
-                  {newEmployee.phone && newEmployee.phone.length > 0 && !/^[6-9]/.test(newEmployee.phone) && (
-                    <div style={{ fontSize: '0.74rem', color: '#ef4444', marginTop: '0.25rem', fontWeight: 600 }}>
-                      ⚠️ Must start with 6, 7, 8, or 9
-                    </div>
-                  )}
-                </div>
-
-                <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
-                  Job Designation
-                  <input
-                    maxLength={100}
-                    placeholder="e.g. Sales Associate"
-                    value={newEmployee.role}
-                    onChange={(e) => {
-                      setActionError('');
-                      setNewEmployee((prev) => ({ ...prev, role: e.target.value }));
-                    }}
-                    style={fieldStyle}
-                  />
-                </label>
-
-                <div style={{ gridColumn: '1 / -1', maxWidth: '440px' }}>
-                  <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
-                    Initial Password (8+ chars) *
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      required
-                      type={showEmployeePassword ? 'text' : 'password'}
-                      minLength={8}
-                      maxLength={128}
-                      placeholder="e.g. Employee@2026!"
-                      value={newEmployee.password}
-                      onChange={(e) => {
-                        setActionError('');
-                        setNewEmployee((prev) => ({ ...prev, password: e.target.value }));
-                      }}
-                      style={{ ...fieldStyle, paddingRight: '4.75rem', marginTop: 0 }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowEmployeePassword(!showEmployeePassword)}
-                      style={{
-                        position: 'absolute',
-                        right: '0.65rem',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        background: 'none',
-                        border: 'none',
-                        color: '#64748b',
-                        cursor: 'pointer',
-                        fontSize: '0.78rem',
-                        fontWeight: 600,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.25rem 0.45rem',
-                        borderRadius: '6px',
-                        userSelect: 'none',
-                      }}
-                      title={showEmployeePassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showEmployeePassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
-                      <span>{showEmployeePassword ? 'Hide' : 'Show'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {!isTeamLeader && (
-                <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'center', gridColumn: '1 / -1', color: '#334155', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={newEmployee.isTeamLeader}
-                    disabled={Boolean(selectedTeam.head)}
-                    onChange={(event) => {
-                      setEmployeePermissionTree({ services: [] });
-                      setNewEmployee((previous) => ({
-                        ...previous,
-                        isTeamLeader: event.target.checked,
-                        permissions: EMPTY_PERMISSIONS,
-                      }));
-                    }}
-                  />
-                  Designate as Team Leader
-                  {selectedTeam.head && (
-                    <span style={{ color: '#64748b', fontWeight: 500 }}>
-                      ({selectedTeam.head.name} is already this team&apos;s leader)
-                    </span>
-                  )}
-                </label>
-                )}
-
-                {/* Assigned Work & Feature Access Section (Shown for ALL employees) */}
-                <div style={{ gridColumn: '1 / -1', padding: '1rem', border: '1px solid #ddd6fe', borderRadius: '12px', background: '#fdfcfe' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                    <div>
-                      <h4 style={{ margin: 0, color: '#0f172a', fontSize: '0.95rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <span>{newEmployee.isTeamLeader ? '👑 Team Leader Scopes & Permissions' : '🛠️ Assigned Work & Services'}</span>
-                      </h4>
-                      <p style={{ margin: '0.3rem 0 0',color: '#64748b', fontSize: '0.82rem', lineHeight: 1.5 }}>
-                        {newEmployee.isTeamLeader
-                          ? `Select modules and screens this Team Leader can manage within ${departmentName}.`
-                          : `Select which module(s) this employee will work on (e.g. Leads, Customers, Contacts, Opportunities). They can view all records for team visibility, but can only create & edit the assigned modules.`}
-                      </p>
-                    </div>
-
-                    {/* Quick action buttons */}
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const tree = {
-                            services: [
-                              {
-                                service_id: String(teamData?.service?.id),
-                                full_service: true,
-                                modules: (availableModules || []).map((m) => ({
-                                  module_id: String(m.id),
-                                  access_mode: 'FULL',
-                                  sub_module_ids: (m.subModules || []).map((s) => String(s.id)),
-                                })),
-                              },
-                            ],
-                          };
-                          setEmployeePermissionTree(tree);
-                        }}
-                        style={{
-                          padding: '0.25rem 0.6rem',
-                          fontSize: '0.74rem',
-                          fontWeight: 700,
-                          background: '#f5f0ff',
-                          color: '#7f22fe',
-                          border: '1px solid #c4b5fd',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        🌟 Select All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEmployeePermissionTree({ services: [] })}
-                        style={{
-                          padding: '0.25rem 0.6rem',
-                          fontSize: '0.74rem',
-                          fontWeight: 600,
-                          background: '#f8fafc',
-                          color: '#64748b',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Clear All
-                      </button>
-                    </div>
-                  </div>
-
-                  <PermissionHierarchyTree
-                    catalog={permissionCatalog}
-                    value={employeePermissionTree}
-                    fixedServiceId={teamData?.service?.id}
-                    onChange={(tree) => setEmployeePermissionTree(tree)}
-                  />
-
-                  {/* If Team Leader, also show Action checkboxes */}
-                  {newEmployee.isTeamLeader && (
-                    <div style={{ marginTop: '0.9rem', paddingTop: '0.8rem', borderTop: '1px solid #e2e8f0' }}>
-                      <h5 style={{ margin: '0 0 0.45rem', color: '#0f172a', fontSize: '0.85rem', fontWeight: 700 }}>
-                        Team Leader Management Actions
-                      </h5>
-                      {TEAM_PERMISSION_LABELS.map(([key, label]) => (
-                        <label key={key} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.4rem 0', color: '#334155', fontSize: '0.82rem', cursor: 'pointer' }}>
+                        <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
+                          Employee Name *
                           <input
-                            type="checkbox"
-                            checked={newEmployee.permissions[key]}
-                            onChange={(event) => setNewEmployee((previous) => ({
-                              ...previous,
-                              permissions: { ...previous.permissions, [key]: event.target.checked },
-                            }))}
+                            required
+                            maxLength={100}
+                            placeholder="e.g. Ramesh Kumar"
+                            value={newEmployee.name}
+                            onChange={(e) => {
+                              setActionError('');
+                              setNewEmployee((prev) => ({ ...prev, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’-]/gu, '').slice(0, 100) }));
+                            }}
+                            style={fieldStyle}
                           />
-                          <span>{label}</span>
                         </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
 
-                    </div>
-                  </div>
+                        <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
+                          Login ID / Work Email *
+                          <input
+                            required
+                            type="email"
+                            maxLength={254}
+                            placeholder="e.g. ramesh@company.com"
+                            value={newEmployee.email}
+                            onChange={(e) => {
+                              setActionError('');
+                              setNewEmployee((prev) => ({ ...prev, email: e.target.value }));
+                            }}
+                            style={fieldStyle}
+                          />
+                        </label>
 
-                  <div className="resp-modal-footer" style={{ padding: '1rem 1.5rem' }}>
-                    <button
-                      type="button"
-                      onClick={close}
-                      style={{ padding: '0.58rem 1.15rem', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#475569', background: '#ffffff', fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isCreatingEmployee}
-                      style={{ padding: '0.58rem 1.35rem', border: 0, borderRadius: '8px', color: '#ffffff', background: isCreatingEmployee ? '#94a3b8' : '#7f22fe', fontWeight: 700, cursor: isCreatingEmployee ? 'wait' : 'pointer', boxShadow: '0 2px 6px rgba(127, 34, 254, 0.25)' }}
-                    >
-                      {isCreatingEmployee ? 'Adding...' : `Add to ${selectedTeam.name}`}
-                    </button>
-                  </div>
-                </form>
-              </>
-            )}
-          </AnimatedModal>
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
+                              Mobile / Phone Number
+                            </label>
+                            <span style={{ fontSize: '0.73rem', color: (newEmployee.phone || '').length === 10 ? '#16a34a' : '#64748b', fontWeight: 600 }}>
+                              {(newEmployee.phone || '').length} / 10 digits
+                            </span>
+                          </div>
+                          <input
+                            type="tel"
+                            maxLength={10}
+                            placeholder="e.g. 9876543210 (10 digits)"
+                            value={newEmployee.phone || ''}
+                            onChange={(e) => {
+                              setActionError('');
+                              const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                              setNewEmployee((prev) => ({ ...prev, phone: val }));
+                            }}
+                            style={fieldStyle}
+                          />
+                          {newEmployee.phone && newEmployee.phone.length > 0 && !/^[6-9]/.test(newEmployee.phone) && (
+                            <div style={{ fontSize: '0.74rem', color: '#ef4444', marginTop: '0.25rem', fontWeight: 600 }}>
+                              ⚠️ Must start with 6, 7, 8, or 9
+                            </div>
+                          )}
+                        </div>
+
+                        <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>
+                          Job Designation
+                          <input
+                            maxLength={100}
+                            placeholder="e.g. Sales Associate"
+                            value={newEmployee.role}
+                            onChange={(e) => {
+                              setActionError('');
+                              setNewEmployee((prev) => ({ ...prev, role: e.target.value }));
+                            }}
+                            style={fieldStyle}
+                          />
+                        </label>
+
+                        <div style={{ gridColumn: '1 / -1', maxWidth: '440px' }}>
+                          <label style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700, display: 'block', marginBottom: '0.25rem' }}>
+                            Initial Password (8+ chars) *
+                          </label>
+                          <div style={{ position: 'relative' }}>
+                            <input
+                              required
+                              type={showEmployeePassword ? 'text' : 'password'}
+                              minLength={8}
+                              maxLength={128}
+                              placeholder="e.g. Employee@2026!"
+                              value={newEmployee.password}
+                              onChange={(e) => {
+                                setActionError('');
+                                setNewEmployee((prev) => ({ ...prev, password: e.target.value }));
+                              }}
+                              style={{ ...fieldStyle, paddingRight: '4.75rem', marginTop: 0 }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowEmployeePassword(!showEmployeePassword)}
+                              style={{
+                                position: 'absolute',
+                                right: '0.65rem',
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                background: 'none',
+                                border: 'none',
+                                color: '#64748b',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                                fontWeight: 600,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                padding: '0.25rem 0.45rem',
+                                borderRadius: '6px',
+                                userSelect: 'none',
+                              }}
+                              title={showEmployeePassword ? 'Hide password' : 'Show password'}
+                            >
+                              {showEmployeePassword ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                              <span>{showEmployeePassword ? 'Hide' : 'Show'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {!isTeamLeader && (
+                          <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'center', gridColumn: '1 / -1', color: '#334155', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={newEmployee.isTeamLeader}
+                              disabled={Boolean(selectedTeam.head)}
+                              onChange={(event) => {
+                                setEmployeePermissionTree({ services: [] });
+                                setNewEmployee((previous) => ({
+                                  ...previous,
+                                  isTeamLeader: event.target.checked,
+                                  permissions: EMPTY_PERMISSIONS,
+                                }));
+                              }}
+                            />
+                            Designate as Team Leader
+                            {selectedTeam.head && (
+                              <span style={{ color: '#64748b', fontWeight: 500 }}>
+                                ({selectedTeam.head.name} is already this team&apos;s leader)
+                              </span>
+                            )}
+                          </label>
+                        )}
+
+                        {/* Assigned Work & Feature Access Section (Shown for ALL employees) */}
+                        <div style={{ gridColumn: '1 / -1', padding: '1rem', border: '1px solid #ddd6fe', borderRadius: '12px', background: '#fdfcfe' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                            <div>
+                              <h4 style={{ margin: 0, color: '#0f172a', fontSize: '0.95rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                <span>{newEmployee.isTeamLeader ? '👑 Team Leader Scopes & Permissions' : '🛠️ Assigned Work & Services'}</span>
+                              </h4>
+                              <p style={{ margin: '0.3rem 0 0', color: '#64748b', fontSize: '0.82rem', lineHeight: 1.5 }}>
+                                {newEmployee.isTeamLeader
+                                  ? `Select modules and screens this Team Leader can manage within ${departmentName}.`
+                                  : `Select which module(s) this employee will work on (e.g. Leads, Customers, Contacts, Opportunities). They can view all records for team visibility, but can only create & edit the assigned modules.`}
+                              </p>
+                            </div>
+
+                            {/* Quick action buttons */}
+                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const tree = {
+                                    services: [
+                                      {
+                                        service_id: String(teamData?.service?.id),
+                                        full_service: true,
+                                        modules: (availableModules || []).map((m) => ({
+                                          module_id: String(m.id),
+                                          access_mode: 'FULL',
+                                          sub_module_ids: (m.subModules || []).map((s) => String(s.id)),
+                                        })),
+                                      },
+                                    ],
+                                  };
+                                  setEmployeePermissionTree(tree);
+                                }}
+                                style={{
+                                  padding: '0.25rem 0.6rem',
+                                  fontSize: '0.74rem',
+                                  fontWeight: 700,
+                                  background: '#f5f0ff',
+                                  color: '#7f22fe',
+                                  border: '1px solid #c4b5fd',
+                                  borderRadius: '6px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                🌟 Select All
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEmployeePermissionTree({ services: [] })}
+                                style={{
+                                  padding: '0.25rem 0.6rem',
+                                  fontSize: '0.74rem',
+                                  fontWeight: 600,
+                                  background: '#f8fafc',
+                                  color: '#64748b',
+                                  border: '1px solid #cbd5e1',
+                                  borderRadius: '6px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Clear All
+                              </button>
+                            </div>
+                          </div>
+
+                          <PermissionHierarchyTree
+                            catalog={permissionCatalog}
+                            value={employeePermissionTree}
+                            fixedServiceId={teamData?.service?.id}
+                            onChange={(tree) => setEmployeePermissionTree(tree)}
+                          />
+
+                          {/* If Team Leader, also show Action checkboxes */}
+                          {newEmployee.isTeamLeader && (
+                            <div style={{ marginTop: '0.9rem', paddingTop: '0.8rem', borderTop: '1px solid #e2e8f0' }}>
+                              <h5 style={{ margin: '0 0 0.45rem', color: '#0f172a', fontSize: '0.85rem', fontWeight: 700 }}>
+                                Team Leader Management Actions
+                              </h5>
+                              {TEAM_PERMISSION_LABELS.map(([key, label]) => (
+                                <label key={key} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.4rem 0', color: '#334155', fontSize: '0.82rem', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={newEmployee.permissions[key]}
+                                    onChange={(event) => setNewEmployee((previous) => ({
+                                      ...previous,
+                                      permissions: { ...previous.permissions, [key]: event.target.checked },
+                                    }))}
+                                  />
+                                  <span>{label}</span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                      </div>
+                    </div>
+
+                    <div className="resp-modal-footer" style={{ padding: '1rem 1.5rem' }}>
+                      <button
+                        type="button"
+                        onClick={close}
+                        style={{ padding: '0.58rem 1.15rem', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#475569', background: '#ffffff', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isCreatingEmployee}
+                        style={{ padding: '0.58rem 1.35rem', border: 0, borderRadius: '8px', color: '#ffffff', background: isCreatingEmployee ? '#94a3b8' : '#7f22fe', fontWeight: 700, cursor: isCreatingEmployee ? 'wait' : 'pointer', boxShadow: '0 2px 6px rgba(127, 34, 254, 0.25)' }}
+                      >
+                        {isCreatingEmployee ? 'Adding...' : `Add to ${selectedTeam.name}`}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
+            </AnimatedModal>
 
             {/* Workspace Navigation Tabs */}
             <div style={{

@@ -13,14 +13,14 @@ function respondError(error, res, next) {
 export const opportunityController = {
   async list(req, res, next) {
     try {
-      const data = await opportunityService.listOpportunities(String(req.params.companyId), req.query);
+      const data = await opportunityService.listOpportunities(String(req.params.companyId), req.query, req.user || {});
       res.json({ success: true, data });
     } catch (err) { respondError(err, res, next); }
   },
 
   async create(req, res, next) {
     try {
-      const data = await opportunityService.createOpportunity(String(req.params.companyId), req.body || {});
+      const data = await opportunityService.createOpportunity(String(req.params.companyId), req.body || {}, req.user || {});
       res.status(201).json({ success: true, data });
     } catch (err) { respondError(err, res, next); }
   },
@@ -30,7 +30,8 @@ export const opportunityController = {
       const data = await opportunityService.updateOpportunity(
         String(req.params.companyId),
         String(req.params.opportunityId),
-        req.body || {}
+        req.body || {},
+        req.user || {}
       );
       res.json({ success: true, data });
     } catch (err) { respondError(err, res, next); }

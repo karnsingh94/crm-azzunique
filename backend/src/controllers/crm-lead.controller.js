@@ -13,7 +13,7 @@ function respondError(error, res, next) {
 export const crmLeadController = {
   async list(req, res, next) {
     try {
-      const leads = await crmLeadService.list(String(req.params.companyId));
+      const leads = await crmLeadService.list(String(req.params.companyId), req.user || {});
       res.json({ success: true, data: leads });
     } catch (error) {
       respondError(error, res, next);

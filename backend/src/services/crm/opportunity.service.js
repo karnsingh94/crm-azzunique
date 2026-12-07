@@ -1,6 +1,7 @@
 import prisma from '../../config/prisma.js';
 import { sendWhatsAppMessage, formatOpportunityWhatsAppMessage } from '../whatsapp.service.js';
 import { auditService } from '../audit.service.js';
+import { applyWorkflowUpdates, filterRecordsForEmployee } from '../../utils/crm-workflow.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -11,9 +12,12 @@ function coreError(message, statusCode = 400) {
 const VALID_STAGES = ['DISCOVERY', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'];
 
 export const opportunityService = {
-  async listOpportunities(companyId, options = {}) {
+  async listOpportunities(companyId, options = {}, currentUser = {}) {
     const { search, stage, limit, offset } = options;
     const where = { companyId };
+    if (currentUser?.role === 'EMPLOYEE') {
+      where.finalSubmitted = false;
+    }
     if (stage && stage !== 'ALL' && VALID_STAGES.includes(stage)) {
       where.stage = stage;
     }
@@ -36,7 +40,8 @@ export const opportunityService = {
       }
     }
 
-    return prisma.crmOpportunity.findMany(queryOptions);
+    const rows = await prisma.crmOpportunity.findMany(queryOptions);
+    return filterRecordsForEmployee(rows, currentUser);
   },
 
   async createOpportunity(companyId, data) {
@@ -72,11 +77,12 @@ export const opportunityService = {
         requirements: data.requirements ? data.requirements.trim() : null,
         expectedCloseDate: data.expectedCloseDate ? new Date(data.expectedCloseDate) : null,
         probability: data.probability?.trim() || (stage === 'WON' ? '100%' : stage === 'LOST' ? '0%' : '50%'),
+        assignedTo: data.assignedTo?.trim() || null,
       },
     });
   },
 
-  async updateOpportunity(companyId, opportunityId, data) {
+  async updateOpportunity(companyId, opportunityId, data, currentUser = {}) {
     const existing = await prisma.crmOpportunity.findFirst({
       where: { id: opportunityId, companyId },
     });
@@ -86,7 +92,12 @@ export const opportunityService = {
       throw coreError(`This deal is already closed as ${existing.stage} and is read-only.`, 400);
     }
 
-    const updateData = {};
+    const { updateFields: workflowUpdates } = applyWorkflowUpdates(existing, data, currentUser, 'opportunity');
+
+    const updateData = { ...workflowUpdates };
+    if (data.assignedTo !== undefined) {
+      updateData.assignedTo = data.assignedTo ? String(data.assignedTo).trim() : null;
+    }
     if (data.stage) {
       const targetStage = data.stage.trim().toUpperCase();
       if (!VALID_STAGES.includes(targetStage)) {

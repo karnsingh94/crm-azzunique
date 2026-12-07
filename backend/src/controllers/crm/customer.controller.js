@@ -13,14 +13,14 @@ function respondError(error, res, next) {
 export const customerController = {
   async list(req, res, next) {
     try {
-      const data = await customerService.listCustomers(String(req.params.companyId), req.query);
+      const data = await customerService.listCustomers(String(req.params.companyId), req.query, req.user || {});
       res.json({ success: true, data });
     } catch (err) { respondError(err, res, next); }
   },
 
   async create(req, res, next) {
     try {
-      const data = await customerService.createCustomer(String(req.params.companyId), req.body || {});
+      const data = await customerService.createCustomer(String(req.params.companyId), req.body || {}, req.user || {});
       res.status(201).json({ success: true, data });
     } catch (err) { respondError(err, res, next); }
   },
@@ -30,7 +30,8 @@ export const customerController = {
       const data = await customerService.updateCustomer(
         String(req.params.companyId),
         String(req.params.customerId),
-        req.body || {}
+        req.body || {},
+        req.user || {}
       );
       res.json({ success: true, data });
     } catch (err) { respondError(err, res, next); }

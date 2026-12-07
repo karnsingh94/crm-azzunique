@@ -12,6 +12,7 @@ export default function LeadConversionModal({
   handleConvertLeadToCustomer,
   isConvertingLead,
   existingCustomers = [],
+  assignableUsers = [],
 }) {
   const [conversionMode, setConversionMode] = useState('new'); // 'new' | 'existing'
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
@@ -268,15 +269,20 @@ export default function LeadConversionModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem', color: '#334155' }}>
-                Assigned Account Manager / Sales Rep
+                Assign Customer to Employee *
               </label>
-              <input
-                type="text"
-                placeholder="e.g. Karan"
-                value={convertForm.assignedTo}
+              <select
+                value={convertForm.assignedTo || ''}
                 onChange={(e) => setConvertForm({ ...convertForm, assignedTo: e.target.value })}
-                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem' }}
-              />
+                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', color: '#0f172a', background: '#ffffff', fontSize: '0.84rem', cursor: 'pointer' }}
+              >
+                <option value="">-- Select Employee to Assign --</option>
+                {assignableUsers.map((u) => (
+                  <option key={u.id || u.name} value={u.name}>
+                    {u.name} ({u.roleLabel || u.role || 'Employee'})
+                  </option>
+                ))}
+              </select>
             </div>
           </>
         )}

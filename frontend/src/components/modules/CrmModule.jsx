@@ -22,6 +22,7 @@ import ServiceDepartments from '../departments/ServiceDepartments';
 import LeadIntegrationsModal from '../crm/LeadIntegrationsModal';
 import LeadConversionModal from '../crm/LeadConversionModal';
 import OpportunityWorkspaceModal from '../crm/OpportunityWorkspaceModal';
+import ClientUpdatesPanel from '../crm/ClientUpdatesPanel';
 import { useCompanyAuth } from '../../hooks/useCompanyAuth';
 import { useCompanyAccess } from '../../hooks/useCompanyAccess';
 import {
@@ -55,6 +56,9 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
   const pathname = usePathname();
   const { currentUser } = useCompanyAuth();
   const isCompanyAdmin = currentUser?.role === 'COMPANY_ADMIN' || currentUser?.role === 'SUPER_ADMIN' || currentUser?.isCompanyAdmin === true;
+  const activeRole = currentUser?.role || currentUser?.accessRole || '';
+  const isManagerRole = isCompanyAdmin || ['SUPER_ADMIN', 'COMPANY_ADMIN', 'DEPARTMENT_HEAD', 'SERVICE_HEAD', 'TEAM_LEADER'].includes(activeRole);
+  const isEmployeeRole = activeRole === 'EMPLOYEE';
 
   // Permission resolution for module boundary isolation
   const { hasModuleAccess: checkCompanyModuleAccess } = useCompanyAccess(activeCompany);
@@ -484,7 +488,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         if (isCurrent && res.data) {
           setLeadIntegrations(res.data);
         }
-      } catch {}
+      } catch { }
     };
     fetchLeadIntegrations();
     return () => { isCurrent = false; };
@@ -787,6 +791,213 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       showToast('Conversion Failed', err.message || 'Could not convert lead to customer.', 'danger');
     } finally {
       setIsConvertingLead(false);
+    }
+  };
+
+  // -----------------------------------------------------------------
+  // UNIFIED 4-STAGE CRM WORKFLOW (Client Updates, Final Submit & Assign)
+  // -----------------------------------------------------------------
+  const [nextStepAssignModal, setNextStepAssignModal] = useState(null);
+  const [isSubmittingAssign, setIsSubmittingAssign] = useState(false);
+
+  const isLeadInProcess = (lead) => {
+    if (!lead) return false;
+    return Boolean(
+      lead.assignedTo &&
+      (lead.status !== 'NEW' ||
+        (Array.isArray(lead.clientUpdates) && lead.clientUpdates.length > 0) ||
+        lead.finalSubmitted ||
+        lead.convertedCustomerId)
+    );
+  };
+
+  const handleLeadClientUpdate = async (leadId, note) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/leads/${leadId}`, { addClientUpdate: note });
+      const updated = res.data?.data || res.data;
+      setLeads((current) => current.map((l) => (l.id === leadId ? updated : l)));
+      if (viewingLead?.id === leadId) setViewingLead(updated);
+      showToast('Client Update Saved 💬', 'Conversation detail added to lead history.', 'success');
+    } catch (err) {
+      showToast('Update Failed', err.message || 'Could not save client update.', 'danger');
+    }
+  };
+
+  const handleLeadFinalSubmit = async (leadId) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/leads/${leadId}`, { finalSubmit: true });
+      const updated = res.data?.data || res.data;
+      if (isEmployeeRole) {
+        setLeads((current) => current.filter((l) => l.id !== leadId));
+        if (viewingLead?.id === leadId) setViewingLead(null);
+      } else {
+        setLeads((current) => current.map((l) => (l.id === leadId ? updated : l)));
+        if (viewingLead?.id === leadId) setViewingLead(updated);
+      }
+      showToast('Final Submitted! ✅', 'Lead locked and moved to Team Leader / Dept Head / Admin for Customer assignment.', 'success');
+    } catch (err) {
+      showToast('Final Submit Failed', err.message || 'Could not final submit lead.', 'danger');
+    }
+  };
+
+  const handleCustomerClientUpdate = async (customerId, note) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/customers/${customerId}`, { addClientUpdate: note });
+      const updated = res.data?.data || res.data;
+      setCustomers((current) => current.map((c) => (c.id === customerId ? updated : c)));
+      if (viewingCustomer?.id === customerId) setViewingCustomer(updated);
+      showToast('Client Update Saved 💬', 'Customer update recorded.', 'success');
+    } catch (err) {
+      showToast('Update Failed', err.message || 'Could not save customer update.', 'danger');
+    }
+  };
+
+  const handleCustomerFinalSubmit = async (customerId) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/customers/${customerId}`, { finalSubmit: true });
+      const updated = res.data?.data || res.data;
+      if (isEmployeeRole) {
+        setCustomers((current) => current.filter((c) => c.id !== customerId));
+        if (viewingCustomer?.id === customerId) setViewingCustomer(null);
+      } else {
+        setCustomers((current) => current.map((c) => (c.id === customerId ? updated : c)));
+        if (viewingCustomer?.id === customerId) setViewingCustomer(updated);
+      }
+      showToast('Final Submitted! ✅', 'Customer locked and ready for Contact assignment by Manager.', 'success');
+    } catch (err) {
+      showToast('Final Submit Failed', err.message || 'Could not final submit customer.', 'danger');
+    }
+  };
+
+  const handleContactClientUpdate = async (contactId, note) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/contacts/${contactId}`, { addClientUpdate: note });
+      const updated = res.data?.data || res.data;
+      setContacts((current) => current.map((c) => (c.id === contactId ? updated : c)));
+      if (viewingContact?.id === contactId) setViewingContact(updated);
+      showToast('Client Update Saved 💬', 'Contact update recorded.', 'success');
+    } catch (err) {
+      showToast('Update Failed', err.message || 'Could not save contact update.', 'danger');
+    }
+  };
+
+  const handleContactFinalSubmit = async (contactId) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/contacts/${contactId}`, { finalSubmit: true });
+      const updated = res.data?.data || res.data;
+      if (isEmployeeRole) {
+        setContacts((current) => current.filter((c) => c.id !== contactId));
+        if (viewingContact?.id === contactId) setViewingContact(null);
+      } else {
+        setContacts((current) => current.map((c) => (c.id === contactId ? updated : c)));
+        if (viewingContact?.id === contactId) setViewingContact(updated);
+      }
+      showToast('Final Submitted! ✅', 'Contact locked and ready for Opportunity assignment by Manager.', 'success');
+    } catch (err) {
+      showToast('Final Submit Failed', err.message || 'Could not final submit contact.', 'danger');
+    }
+  };
+
+  const handleOpportunityClientUpdate = async (oppId, note) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/opportunities/${oppId}`, { addClientUpdate: note });
+      const updated = res.data?.data || res.data;
+      setOpportunities((current) => current.map((o) => (o.id === oppId ? updated : o)));
+      if (viewingOpportunity?.id === oppId) setViewingOpportunity(updated);
+      showToast('Client Update Saved 💬', 'Opportunity update recorded.', 'success');
+    } catch (err) {
+      showToast('Update Failed', err.message || 'Could not save opportunity update.', 'danger');
+    }
+  };
+
+  const handleOpportunityFinalSubmit = async (oppId) => {
+    try {
+      const res = await api.patch(`/companies/${activeCompany.id}/crm/opportunities/${oppId}`, { finalSubmit: true });
+      const updated = res.data?.data || res.data;
+      if (isEmployeeRole) {
+        setOpportunities((current) => current.filter((o) => o.id !== oppId));
+        if (viewingOpportunity?.id === oppId) setViewingOpportunity(null);
+      } else {
+        setOpportunities((current) => current.map((o) => (o.id === oppId ? updated : o)));
+        if (viewingOpportunity?.id === oppId) setViewingOpportunity(updated);
+      }
+      showToast('Final Submitted! ✅', 'Opportunity locked and sent to Team Leader / Dept Head / Admin.', 'success');
+    } catch (err) {
+      showToast('Final Submit Failed', err.message || 'Could not final submit opportunity.', 'danger');
+    }
+  };
+
+  const handleOpenNextStepAssign = (type, record) => {
+    setNextStepAssignModal({
+      type,
+      record,
+      selectedEmployee: record?.assignedTo || '',
+    });
+  };
+
+  const handleConfirmNextStepAssign = async (e) => {
+    e.preventDefault();
+    if (!nextStepAssignModal) return;
+    const { type, record, selectedEmployee } = nextStepAssignModal;
+    if (!selectedEmployee?.trim()) {
+      showToast('Select Employee', 'Please choose an employee from the dropdown.', 'danger');
+      return;
+    }
+
+    setIsSubmittingAssign(true);
+    try {
+      if (type === 'assign-lead') {
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/leads/${record.id}`, { assignedTo: selectedEmployee.trim() });
+        const updated = res.data?.data || res.data;
+        setLeads((current) => current.map((l) => (l.id === record.id ? updated : l)));
+        if (viewingLead?.id === record.id) setViewingLead(updated);
+        showToast('Lead Assigned 👤', `Assigned to ${selectedEmployee.trim()}.`, 'success');
+      } else if (type === 'assign-customer') {
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/customers/${record.id}`, { assignedTo: selectedEmployee.trim() });
+        const updated = res.data?.data || res.data;
+        setCustomers((current) => current.map((c) => (c.id === record.id ? updated : c)));
+        if (viewingCustomer?.id === record.id) setViewingCustomer(updated);
+        showToast('Customer Assigned 👤', `Assigned to ${selectedEmployee.trim()}.`, 'success');
+      } else if (type === 'assign-contact') {
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/contacts/${record.id}`, { assignedTo: selectedEmployee.trim() });
+        const updated = res.data?.data || res.data;
+        setContacts((current) => current.map((c) => (c.id === record.id ? updated : c)));
+        if (viewingContact?.id === record.id) setViewingContact(updated);
+        showToast('Contact Assigned 👤', `Assigned to ${selectedEmployee.trim()}.`, 'success');
+      } else if (type === 'customer-to-contact') {
+        const res = await api.post(`/companies/${activeCompany.id}/crm/contacts`, {
+          customerId: record.id,
+          name: record.contactPerson || record.companyName,
+          companyName: record.companyName,
+          role: 'Primary Account Contact',
+          email: record.email || '',
+          phone: (record.phone || '').replace(/\D/g, '').slice(-10),
+          channel: 'Email',
+          assignedTo: selectedEmployee.trim(),
+        });
+        const created = res.data?.data || res.data;
+        setContacts((current) => [created, ...current]);
+        showToast('Assigned to Contact! 👤', `Contact created and assigned to ${selectedEmployee.trim()}.`, 'success');
+      } else if (type === 'contact-to-opportunity') {
+        const targetDate = new Date();
+        targetDate.setDate(targetDate.getDate() + 15);
+        const res = await api.post(`/companies/${activeCompany.id}/crm/opportunities`, {
+          title: `${record.companyName || record.name} - Deal Opportunity`,
+          companyName: record.companyName || record.name,
+          stage: 'DISCOVERY',
+          expectedCloseDate: targetDate.toISOString().slice(0, 10),
+          probability: '50%',
+          assignedTo: selectedEmployee.trim(),
+        });
+        const created = res.data?.data || res.data;
+        setOpportunities((current) => [created, ...current]);
+        showToast('Assigned to Opportunity! 💼', `Opportunity created and assigned to ${selectedEmployee.trim()}.`, 'success');
+      }
+      setNextStepAssignModal(null);
+    } catch (err) {
+      showToast('Assignment Failed', err.message || 'Could not complete assignment.', 'danger');
+    } finally {
+      setIsSubmittingAssign(false);
     }
   };
 
@@ -2029,7 +2240,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
       try {
         await api.delete(`/companies/${activeCompany.id}/crm/leads/${id}`);
         deleted++;
-      } catch {}
+      } catch { }
     }
     setLeads((curr) => curr.filter((l) => !selectedLeadIds.has(l.id)));
     setSelectedLeadIds(new Set());
@@ -2704,7 +2915,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             <span>👁️</span> Details
                           </button>
 
-                          {canPerformAction('leads') && (
+                          {isManagerRole && canPerformAction('leads') && (
                             (lead.status === 'WON' || lead.status === 'LOST') ? (
                               <span
                                 style={{
@@ -2742,14 +2953,54 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                 ✓ Converted
                               </span>
                             ) : (
-                              <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
+                              <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+                                {!isLeadInProcess(lead) ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenNextStepAssign('assign-lead', lead);
+                                    }}
+                                    title="Assign this lead to an employee"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.25rem',
+                                      padding: '0.38rem 0.65rem',
+                                      borderRadius: '6px',
+                                      background: '#eff6ff',
+                                      color: '#1d4ed8',
+                                      border: '1px solid #bfdbfe',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <span>👤</span> Assign
+                                  </button>
+                                ) : (
+                                  <span
+                                    style={{
+                                      padding: '0.32rem 0.55rem',
+                                      borderRadius: '6px',
+                                      background: '#fef3c7',
+                                      color: '#92400e',
+                                      border: '1px solid #fde68a',
+                                      fontSize: '0.71rem',
+                                      fontWeight: 700,
+                                    }}
+                                    title={`In Process with ${lead.assignedTo} (Locked from reassignment)`}
+                                  >
+                                    {lead.finalSubmitted ? '✅ Final Submitted' : '🔒 In Process'}
+                                  </span>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleOpenConvertModal(lead);
                                   }}
-                                  title="Click to promote this lead to an official Customer"
+                                  title="Convert to Customer & Assign Employee"
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -2765,7 +3016,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                     boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
                                   }}
                                 >
-                                  <span>🏢</span> Convert
+                                  <span>🏢</span> {lead.finalSubmitted ? 'Assign to Customer' : 'Convert'}
                                 </button>
                               </div>
                             )
@@ -3246,27 +3497,27 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                 )}
                               </div>
                             ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleClaimCustomer(cust)}
-                              title="Click to claim and manage this unassigned client"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.25rem',
-                                padding: '3px 8px',
-                                borderRadius: '6px',
-                                background: '#fef3c7',
-                                color: '#b45309',
-                                border: '1px solid #fde68a',
-                                fontSize: '0.72rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              👤 Claim Account
-                            </button>
-                          )}
+                              <button
+                                type="button"
+                                onClick={() => handleClaimCustomer(cust)}
+                                title="Click to claim and manage this unassigned client"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.25rem',
+                                  padding: '3px 8px',
+                                  borderRadius: '6px',
+                                  background: '#fef3c7',
+                                  color: '#b45309',
+                                  border: '1px solid #fde68a',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                👤 Claim Account
+                              </button>
+                            )}
                           </td>
 
                           <td style={{ padding: '0.85rem 1rem' }}>
@@ -3349,35 +3600,35 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                 </button>
                               )}
 
-                              {/* Convert to Contact (hide once already in Contacts) */}
-                              {canPerformAction('contacts') && (() => {
+                              {/* Convert Customer to Contact (Managers only: TL / Dept Head / Admin) */}
+                              {isManagerRole && canPerformAction('contacts') && (() => {
                                 const alreadyInContacts = (contacts || []).some(
-                                  (c) =>
-                                    c.customerId === cust.id ||
-                                    (cust.companyName && c.companyName?.trim().toLowerCase() === cust.companyName.trim().toLowerCase()) ||
-                                    (cust.email && c.email?.trim().toLowerCase() === cust.email.trim().toLowerCase())
+                                  (cnt) =>
+                                    cnt.customerId === cust.id ||
+                                    (cust.companyName && cnt.companyName?.trim().toLowerCase() === cust.companyName.trim().toLowerCase()) ||
+                                    (cust.email && cnt.email?.trim().toLowerCase() === cust.email.trim().toLowerCase())
                                 );
                                 if (alreadyInContacts) return null;
                                 return (
                                   <button
                                     type="button"
-                                    onClick={() => handleConvertCustomerToContact(cust)}
-                                    title={`Register ${cust.contactPerson || cust.companyName} as a Key Contact in directory`}
+                                    onClick={() => handleOpenNextStepAssign('customer-to-contact', cust)}
+                                    title={`Assign ${cust.contactPerson || cust.companyName} to an employee in Contacts`}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: '0.25rem',
                                       padding: '0.38rem 0.65rem',
                                       borderRadius: '6px',
-                                      background: '#eff6ff',
-                                      color: '#1d4ed8',
-                                      border: '1px solid #bfdbfe',
+                                      background: cust.finalSubmitted ? '#7f22fe' : '#eff6ff',
+                                      color: cust.finalSubmitted ? '#ffffff' : '#1d4ed8',
+                                      border: cust.finalSubmitted ? 'none' : '1px solid #bfdbfe',
                                       fontSize: '0.75rem',
                                       fontWeight: 700,
                                       cursor: 'pointer',
                                     }}
                                   >
-                                    <span>👤</span> To Contact
+                                    <span>👤</span> Assign to Contact
                                   </button>
                                 );
                               })()}
@@ -3818,8 +4069,8 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                           {/* Actions Column */}
                           <td style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                              {/* Move to Deal Opportunity Pipeline (hide once already in Pipeline) */}
-                              {canPerformAction('opportunities') && (() => {
+                              {/* Move to Deal Opportunity Pipeline (Managers only: TL / Dept Head / Admin) */}
+                              {isManagerRole && canPerformAction('opportunities') && (() => {
                                 const alreadyInPipeline = (opportunities || []).some(
                                   (o) =>
                                     (cnt.companyName && o.companyName?.trim().toLowerCase() === cnt.companyName.trim().toLowerCase()) ||
@@ -3829,8 +4080,8 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                 return (
                                   <button
                                     type="button"
-                                    onClick={() => handleConvertContactToOpportunity(cnt)}
-                                    title={`Promote ${cnt.name} (${cnt.companyName}) into Deal Opportunities Pipeline`}
+                                    onClick={() => handleOpenNextStepAssign('contact-to-opportunity', cnt)}
+                                    title={`Assign ${cnt.name} (${cnt.companyName}) to an employee in Opportunities`}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
@@ -3846,7 +4097,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                       boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
                                     }}
                                   >
-                                    <span>💼</span> Move to Deal
+                                    <span>💼</span> Assign to Opportunity
                                   </button>
                                 );
                               })()}
@@ -4937,6 +5188,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         handleConvertLeadToCustomer={handleConvertLeadToCustomer}
         isConvertingLead={isConvertingLead}
         existingCustomers={customers}
+        assignableUsers={assignableUsers}
       />
 
       {/* ------------------------------------------------------------- */}
@@ -5078,6 +5330,23 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
               </div>
             </div>
 
+            {/* Client Updates & Final Submit Section */}
+            <ClientUpdatesPanel
+              updates={viewingLead.clientUpdates || []}
+              finalSubmitted={Boolean(viewingLead.finalSubmitted)}
+              finalSubmittedByName={viewingLead.finalSubmittedByName || ''}
+              finalSubmittedAt={viewingLead.finalSubmittedAt || ''}
+              isLocked={Boolean(
+                viewingLead.finalSubmitted ||
+                viewingLead.status === 'WON' ||
+                viewingLead.status === 'LOST' ||
+                viewingLead.convertedCustomerId
+              )}
+              entityLabel="Lead"
+              onAddUpdate={(note) => handleLeadClientUpdate(viewingLead.id, note)}
+              onFinalSubmit={() => handleLeadFinalSubmit(viewingLead.id)}
+            />
+
             {/* Action Buttons Bar */}
             <div
               style={{
@@ -5108,7 +5377,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 Close
               </button>
 
-              {canPerformAction('leads') && (
+              {isManagerRole && canPerformAction('leads') && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
                   {(viewingLead.status === 'WON' || viewingLead.status === 'LOST') ? (
                     <div
@@ -5146,8 +5415,29 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                     </div>
                   ) : (
                     <>
-                      {/* Button 1: Mark as Contacted / In Discussion */}
-                      {viewingLead.status !== 'CONTACTED' && (
+                      {!isLeadInProcess(viewingLead) && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenNextStepAssign('assign-lead', viewingLead)}
+                          style={{
+                            padding: '0.55rem 0.95rem',
+                            borderRadius: '6px',
+                            border: '1px solid #bfdbfe',
+                            background: '#eff6ff',
+                            color: '#1d4ed8',
+                            fontWeight: 700,
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                          }}
+                        >
+                          <span>👤</span> Assign Employee
+                        </button>
+                      )}
+
+                      {!viewingLead.finalSubmitted && viewingLead.status !== 'CONTACTED' && (
                         <button
                           type="button"
                           disabled={updatingLeadId === viewingLead.id}
@@ -5171,8 +5461,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                         </button>
                       )}
 
-                      {/* Button 2: Reject Lead (Customer Refused) */}
-                      {viewingLead.status !== 'LOST' && (
+                      {!viewingLead.finalSubmitted && viewingLead.status !== 'LOST' && (
                         <button
                           type="button"
                           disabled={updatingLeadId === viewingLead.id}
@@ -5196,7 +5485,6 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                         </button>
                       )}
 
-                      {/* Button 3: Approve & Open Convert Modal */}
                       <button
                         type="button"
                         onClick={() => handleApproveAndConvert(viewingLead)}
@@ -5216,7 +5504,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                         }}
                         title="Approve this lead and convert to official Customer"
                       >
-                        <span>✓</span> Approve &amp; Convert 🏢
+                        <span>✓</span> {viewingLead.finalSubmitted ? 'Convert & Assign to Customer 🏢' : 'Approve & Convert 🏢'}
                       </button>
                     </>
                   )}
@@ -6466,9 +6754,46 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </div>
               )}
 
+              {/* Client Updates & Final Submit */}
+              <ClientUpdatesPanel
+                updates={viewingCustomer.clientUpdates || []}
+                finalSubmitted={Boolean(viewingCustomer.finalSubmitted)}
+                finalSubmittedByName={viewingCustomer.finalSubmittedByName || ''}
+                finalSubmittedAt={viewingCustomer.finalSubmittedAt || ''}
+                isLocked={Boolean(viewingCustomer.finalSubmitted)}
+                entityLabel="Customer"
+                onAddUpdate={(note) => handleCustomerClientUpdate(viewingCustomer.id, note)}
+                onFinalSubmit={() => handleCustomerFinalSubmit(viewingCustomer.id)}
+              />
+
               {/* Modal Footer Controls */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.85rem' }}>
-                {canPerformAction('customers') && (
+                {isManagerRole && canPerformAction('contacts') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetCust = viewingCustomer;
+                      setViewingCustomer(null);
+                      handleOpenNextStepAssign('customer-to-contact', targetCust);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.55rem 1.15rem',
+                      borderRadius: '6px',
+                      border: 'none',
+                      background: '#7f22fe',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      fontSize: '0.82rem',
+                    }}
+                  >
+                    <span>👤</span> Assign to Contact
+                  </button>
+                )}
+                {canPerformAction('customers') && !viewingCustomer.finalSubmitted && (
                   <button
                     type="button"
                     onClick={() => {
@@ -7389,9 +7714,21 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 </span>
               </div>
 
+              {/* Client Updates & Final Submit */}
+              <ClientUpdatesPanel
+                updates={viewingContact.clientUpdates || []}
+                finalSubmitted={Boolean(viewingContact.finalSubmitted)}
+                finalSubmittedByName={viewingContact.finalSubmittedByName || ''}
+                finalSubmittedAt={viewingContact.finalSubmittedAt || ''}
+                isLocked={Boolean(viewingContact.finalSubmitted)}
+                entityLabel="Contact"
+                onAddUpdate={(note) => handleContactClientUpdate(viewingContact.id, note)}
+                onFinalSubmit={() => handleContactFinalSubmit(viewingContact.id)}
+              />
+
               {/* Footer */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                {canPerformAction('opportunities') && (() => {
+                {isManagerRole && canPerformAction('opportunities') && (() => {
                   const alreadyInPipeline = (opportunities || []).some(
                     (o) =>
                       (viewingContact.companyName && o.companyName?.trim().toLowerCase() === viewingContact.companyName.trim().toLowerCase()) ||
@@ -7404,25 +7741,27 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                       onClick={() => {
                         const cnt = viewingContact;
                         setViewingContact(null);
-                        handleConvertContactToOpportunity(cnt);
+                        handleOpenNextStepAssign('contact-to-opportunity', cnt);
                       }}
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
                         padding: '0.55rem 1.15rem',
                         borderRadius: '6px',
+                        border: 'none',
                         background: '#7f22fe',
                         color: '#ffffff',
-                        border: 'none',
                         fontWeight: 700,
-                        fontSize: '0.82rem',
                         cursor: 'pointer',
-                        boxShadow: '0 2px 4px rgba(127, 34, 254, 0.25)',
+                        fontSize: '0.82rem',
                       }}
                     >
-                      💼 Move to Deal Opportunity
+                      <span>💼</span> Assign to Opportunity
                     </button>
                   );
                 })()}
-                {canPerformAction('contacts') && (
+                {canPerformAction('contacts') && !viewingContact.finalSubmitted && (
                   <button
                     type="button"
                     onClick={() => {
@@ -7757,7 +8096,71 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         onSendProformaWhatsApp={handleSendProformaWhatsApp}
         isSendingOppWhatsApp={isSendingOppWhatsApp}
         onSendOpportunityWhatsApp={handleSendOpportunityWhatsApp}
+        onAddClientUpdate={handleOpportunityClientUpdate}
+        onFinalSubmit={handleOpportunityFinalSubmit}
+        isManagerRole={isManagerRole}
       />
+
+      {/* ------------------------------------------------------------- */}
+      {/* ASSIGN EMPLOYEE / NEXT-STEP ASSIGNMENT MODAL */}
+      {/* ------------------------------------------------------------- */}
+      <Modal
+        isOpen={Boolean(nextStepAssignModal)}
+        onClose={() => setNextStepAssignModal(null)}
+        title={
+          nextStepAssignModal?.type === 'customer-to-contact'
+            ? 'Assign Customer to Contact 👤'
+            : nextStepAssignModal?.type === 'contact-to-opportunity'
+              ? 'Assign Contact to Opportunity 💼'
+              : 'Assign to Employee 👤'
+        }
+        maxWidth="460px"
+      >
+        {nextStepAssignModal && (
+          <form onSubmit={handleConfirmNextStepAssign} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ padding: '0.75rem 0.95rem', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.83rem', color: '#334155' }}>
+              <strong>Target:</strong>{' '}
+              {nextStepAssignModal.record?.companyName || nextStepAssignModal.record?.name || nextStepAssignModal.record?.title}
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem', color: '#334155' }}>
+                Select Employee *
+              </label>
+              <select
+                required
+                value={nextStepAssignModal.selectedEmployee}
+                onChange={(e) => setNextStepAssignModal({ ...nextStepAssignModal, selectedEmployee: e.target.value })}
+                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '0.85rem' }}
+              >
+                <option value="">-- Choose Employee --</option>
+                {assignableUsers.map((u) => (
+                  <option key={u.id || u.name} value={u.name}>
+                    {u.name} ({u.roleLabel || u.role || 'Employee'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setNextStepAssignModal(null)}
+                style={{ padding: '0.55rem 1.1rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingAssign}
+                style={{ padding: '0.55rem 1.25rem', borderRadius: '6px', border: 'none', background: '#7f22fe', color: '#ffffff', fontWeight: 700, cursor: isSubmittingAssign ? 'wait' : 'pointer' }}
+              >
+                {isSubmittingAssign ? 'Assigning...' : 'Confirm & Assign'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* ------------------------------------------------------------- */}
       {/* DELETE CONFIRMATION DIALOG */}

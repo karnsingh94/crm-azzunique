@@ -1,5 +1,6 @@
 import prisma from '../../config/prisma.js';
 import { auditService } from '../audit.service.js';
+import { applyWorkflowUpdates, filterRecordsForEmployee } from '../../utils/crm-workflow.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -8,9 +9,12 @@ function coreError(message, statusCode = 400) {
 }
 
 export const customerService = {
-  async listCustomers(companyId, options = {}) {
+  async listCustomers(companyId, options = {}, currentUser = {}) {
     const { search, limit, offset, status, category } = options;
     const where = { companyId };
+    if (currentUser?.role === 'EMPLOYEE') {
+      where.finalSubmitted = false;
+    }
     if (status && status !== 'ALL') {
       where.status = status;
     }
@@ -46,7 +50,8 @@ export const customerService = {
       }
     }
 
-    return prisma.crmCustomer.findMany(queryOptions);
+    const rows = await prisma.crmCustomer.findMany(queryOptions);
+    return filterRecordsForEmployee(rows, currentUser);
   },
 
   async createCustomer(companyId, data, currentUser = {}) {
@@ -102,7 +107,9 @@ export const customerService = {
     });
     if (!existing) throw coreError('Customer not found.', 404);
 
-    const updateData = {};
+    const { updateFields: workflowUpdates } = applyWorkflowUpdates(existing, data, currentUser, 'customer');
+
+    const updateData = { ...workflowUpdates };
     if (data.companyName !== undefined) updateData.companyName = String(data.companyName).trim();
     if (data.customerCode !== undefined) updateData.customerCode = data.customerCode ? String(data.customerCode).trim() : null;
     if (data.gstin !== undefined) updateData.gstin = data.gstin ? String(data.gstin).trim().toUpperCase() : null;

@@ -1,5 +1,6 @@
 import prisma from '../../config/prisma.js';
 import { auditService } from '../audit.service.js';
+import { applyWorkflowUpdates, filterRecordsForEmployee } from '../../utils/crm-workflow.js';
 
 function coreError(message, statusCode = 400) {
   const error = new Error(message);
@@ -8,9 +9,12 @@ function coreError(message, statusCode = 400) {
 }
 
 export const contactService = {
-  async listContacts(companyId, options = {}) {
+  async listContacts(companyId, options = {}, currentUser = {}) {
     const { search, customerId, limit, offset } = options;
     const where = { companyId };
+    if (currentUser?.role === 'EMPLOYEE') {
+      where.finalSubmitted = false;
+    }
 
     if (customerId) {
       where.customerId = String(customerId);
@@ -45,7 +49,8 @@ export const contactService = {
       }
     }
 
-    return prisma.crmContact.findMany(queryOptions);
+    const rows = await prisma.crmContact.findMany(queryOptions);
+    return filterRecordsForEmployee(rows, currentUser);
   },
 
   async createContact(companyId, data, currentUser = {}) {
@@ -99,6 +104,8 @@ export const contactService = {
         email: data.email?.trim() || null,
         phone: data.phone?.trim() || null,
         channel: data.channel?.trim() || 'Email',
+        assignedTo: data.assignedTo?.trim() || null,
+        requirements: data.requirements?.trim() || null,
       },
     });
 
@@ -120,6 +127,8 @@ export const contactService = {
       where: { id: contactId, companyId },
     });
     if (!existing) throw coreError('Contact not found.', 404);
+
+    const { updateFields: workflowUpdates } = applyWorkflowUpdates(existing, data, currentUser, 'contact');
 
     const isPrimary = data.isPrimary !== undefined ? Boolean(data.isPrimary) : existing.isPrimary;
     const targetCustomerId = data.customerId !== undefined ? (data.customerId ? String(data.customerId) : null) : existing.customerId;
@@ -147,6 +156,9 @@ export const contactService = {
         email: data.email !== undefined ? data.email.trim() : existing.email,
         phone: data.phone !== undefined ? data.phone.trim() : existing.phone,
         channel: data.channel !== undefined ? data.channel.trim() : existing.channel,
+        assignedTo: data.assignedTo !== undefined ? (data.assignedTo ? data.assignedTo.trim() : null) : existing.assignedTo,
+        requirements: data.requirements !== undefined ? (data.requirements ? data.requirements.trim() : null) : existing.requirements,
+        ...workflowUpdates,
       },
     });
 
