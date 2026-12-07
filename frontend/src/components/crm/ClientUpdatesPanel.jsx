@@ -18,7 +18,18 @@ export default function ClientUpdatesPanel({
   const [isSubmittingFinal, setIsSubmittingFinal] = useState(false);
 
   const locked = Boolean(finalSubmitted || isLocked);
-  const list = Array.isArray(updates) ? updates : [];
+  const list = Array.isArray(updates)
+    ? updates
+    : typeof updates === 'string' && updates.trim()
+      ? (() => {
+          try {
+            const parsed = JSON.parse(updates);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })()
+      : [];
 
   const handleSaveDetail = async () => {
     const clean = noteText.trim();

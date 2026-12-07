@@ -5,6 +5,19 @@ export function isManagerUser(currentUser = {}) {
   return ['SUPER_ADMIN', 'COMPANY_ADMIN', 'DEPARTMENT_HEAD', 'SERVICE_HEAD', 'TEAM_LEADER'].includes(role);
 }
 
+export function parseClientUpdates(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export function buildClientUpdateEntry(note, currentUser = {}) {
   return {
     id: crypto.randomUUID(),
@@ -30,7 +43,7 @@ export function applyWorkflowUpdates(existing, data = {}, currentUser = {}, enti
   const isFinalSubmit = data.finalSubmit === true;
 
   if (hasClientUpdate) {
-    const existingUpdates = Array.isArray(existing.clientUpdates) ? existing.clientUpdates : [];
+    const existingUpdates = parseClientUpdates(existing.clientUpdates);
     updateFields.clientUpdates = [...existingUpdates, buildClientUpdateEntry(data.addClientUpdate, currentUser)];
   }
 

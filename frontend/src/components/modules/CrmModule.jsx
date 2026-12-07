@@ -1001,8 +1001,31 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     }
   };
 
+  const handleOpenLeadDetails = async (lead) => {
+    setViewingLead(lead);
+    if (!activeCompany?.id || !lead?.id) return;
+    try {
+      const res = await api.get(`/companies/${activeCompany.id}/crm/leads`);
+      const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      if (Array.isArray(list) && list.length > 0) {
+        setLeads(list);
+        const fresh = list.find((item) => item.id === lead.id);
+        if (fresh) setViewingLead(fresh);
+      }
+    } catch {
+      // Keep already-opened lead state if refresh fails
+    }
+  };
+
   const filteredLeads = (leads || []).filter(l => {
     if (!l) return false;
+    if (isEmployeeRole) {
+      if (l.finalSubmitted) return false;
+      const assignee = String(l.assignedTo || '').trim().toLowerCase();
+      const myName = String(currentUser?.name || currentRepName || '').trim().toLowerCase();
+      const myEmail = String(currentUser?.email || '').trim().toLowerCase();
+      if (!assignee || (assignee !== myName && assignee !== myEmail)) return false;
+    }
     const q = (searchQuery || '').toLowerCase().trim();
     const matchesSearch = !q ||
       String(l.name || '').toLowerCase().includes(q) ||
@@ -2895,7 +2918,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setViewingLead(lead);
+                              handleOpenLeadDetails(lead);
                             }}
                             title="Click to view details and discussion history"
                             style={{

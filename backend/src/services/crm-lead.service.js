@@ -3,6 +3,7 @@ import prisma from '../config/prisma.js';
 import { isUuid } from '../utils/uuid.js';
 import { notificationService } from './notification.service.js';
 import { auditService } from './audit.service.js';
+import { parseClientUpdates } from '../utils/crm-workflow.js';
 
 const LEAD_STATUSES = new Set(['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST']);
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -133,7 +134,7 @@ function formatLead(lead) {
     finalSubmittedAt: lead.finalSubmittedAt ? lead.finalSubmittedAt.toISOString() : null,
     finalSubmittedById: lead.finalSubmittedById || null,
     finalSubmittedByName: lead.finalSubmittedByName || null,
-    clientUpdates: Array.isArray(lead.clientUpdates) ? lead.clientUpdates : [],
+    clientUpdates: parseClientUpdates(lead.clientUpdates),
     status: lead.status,
     date: lead.createdAt.toISOString().slice(0, 10),
     createdAt: lead.createdAt.toISOString(),
@@ -302,7 +303,7 @@ export const crmLeadService = {
       if (currentUser?.role === 'EMPLOYEE') {
         throw leadError('Only Team Leader, Department Head, or Company Admin can assign leads.', 403);
       }
-      const existingUpdates = Array.isArray(existing.clientUpdates) ? existing.clientUpdates : [];
+      const existingUpdates = parseClientUpdates(existing.clientUpdates);
       const isInProcess = Boolean(
         existing.assignedTo &&
         (existing.status !== 'NEW' || existingUpdates.length > 0 || existing.convertedCustomerId)
@@ -313,7 +314,7 @@ export const crmLeadService = {
     }
 
     if (hasClientUpdate) {
-      const existingUpdates = Array.isArray(existing.clientUpdates) ? existing.clientUpdates : [];
+      const existingUpdates = parseClientUpdates(existing.clientUpdates);
       leadData.clientUpdates = [
         ...existingUpdates,
         {
