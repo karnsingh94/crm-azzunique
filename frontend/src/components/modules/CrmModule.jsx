@@ -5188,7 +5188,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
         handleConvertLeadToCustomer={handleConvertLeadToCustomer}
         isConvertingLead={isConvertingLead}
         existingCustomers={customers}
-        assignableUsers={assignableUsers}
+        assignableUsers={salesExecutives}
       />
 
       {/* ------------------------------------------------------------- */}
@@ -8134,7 +8134,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '0.85rem' }}
               >
                 <option value="">-- Choose Employee --</option>
-                {assignableUsers.map((u) => (
+                {salesExecutives.map((u) => (
                   <option key={u.id || u.name} value={u.name}>
                     {u.name} ({u.roleLabel || u.role || 'Employee'})
                   </option>
