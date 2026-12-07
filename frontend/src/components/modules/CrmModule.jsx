@@ -1266,11 +1266,23 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
   const [inlineReqDraft, setInlineReqDraft] = useState('');
   const [isSavingInlineReq, setIsSavingInlineReq] = useState(false);
 
-  const handleOpenCustomerDetails = (customer) => {
+  const handleOpenCustomerDetails = async (customer) => {
     setViewingCustomer(customer);
     const { requirementsText } = parseCustomerRequirementsAndLogs(customer.requirements);
     setInlineReqDraft(requirementsText);
     setCustomerModalTab('overview');
+    if (!activeCompany?.id || !customer?.id) return;
+    try {
+      const res = await api.get(`/companies/${activeCompany.id}/crm/customers`);
+      const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      if (Array.isArray(list) && list.length > 0) {
+        setCustomers(list);
+        const fresh = list.find((item) => item.id === customer.id);
+        if (fresh) setViewingCustomer(fresh);
+      }
+    } catch {
+      // Keep already-opened customer state if refresh fails
+    }
   };
 
   const handleOpenEditCustomerModal = (customer) => {
@@ -1659,6 +1671,13 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
   // Filtered Customers based on Search, Status, and Ownership
   const filteredCustomers = (customers || []).filter(c => {
     if (!c) return false;
+    if (isEmployeeRole) {
+      if (c.finalSubmitted) return false;
+      const assignee = String(c.assignedTo || '').trim().toLowerCase();
+      const myName = String(currentUser?.name || currentRepName || '').trim().toLowerCase();
+      const myEmail = String(currentUser?.email || '').trim().toLowerCase();
+      if (!assignee || (assignee !== myName && assignee !== myEmail)) return false;
+    }
     const q = (searchQuery || '').toLowerCase().trim();
     const parsed = parseCustomerRequirementsAndLogs(c.requirements);
     const matchesSearch = !q ||
@@ -1853,8 +1872,31 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     }
   };
 
+  const handleOpenContactDetails = async (contact) => {
+    setViewingContact(contact);
+    if (!activeCompany?.id || !contact?.id) return;
+    try {
+      const res = await api.get(`/companies/${activeCompany.id}/crm/contacts`);
+      const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      if (Array.isArray(list) && list.length > 0) {
+        setContacts(list);
+        const fresh = list.find((item) => item.id === contact.id);
+        if (fresh) setViewingContact(fresh);
+      }
+    } catch {
+      // Keep already-opened contact state if refresh fails
+    }
+  };
+
   const filteredContacts = (contacts || []).filter(cnt => {
     if (!cnt) return false;
+    if (isEmployeeRole) {
+      if (cnt.finalSubmitted) return false;
+      const assignee = String(cnt.assignedTo || '').trim().toLowerCase();
+      const myName = String(currentUser?.name || currentRepName || '').trim().toLowerCase();
+      const myEmail = String(currentUser?.email || '').trim().toLowerCase();
+      if (!assignee || (assignee !== myName && assignee !== myEmail)) return false;
+    }
     const q = (searchQuery || '').toLowerCase().trim();
     const matchesSearch = !q ||
       String(cnt.name || '').toLowerCase().includes(q) ||
@@ -1943,6 +1985,16 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     setViewingOpportunity(opp);
     setOpportunityQuotation(null);
     setOpportunityProforma(null);
+    if (activeCompany?.id && opp?.id) {
+      api.get(`/companies/${activeCompany.id}/crm/opportunities`).then((res) => {
+        const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+        if (Array.isArray(list) && list.length > 0) {
+          setOpportunities(list);
+          const fresh = list.find((item) => item.id === opp.id);
+          if (fresh) setViewingOpportunity(fresh);
+        }
+      }).catch(() => {});
+    }
     const closeDate = opp.expectedCloseDate
       ? new Date(opp.expectedCloseDate).toISOString().slice(0, 10)
       : '';
@@ -2199,6 +2251,13 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
   const filteredOpportunities = (opportunities || []).filter(o => {
     if (!o) return false;
+    if (isEmployeeRole) {
+      if (o.finalSubmitted) return false;
+      const assignee = String(o.assignedTo || '').trim().toLowerCase();
+      const myName = String(currentUser?.name || currentRepName || '').trim().toLowerCase();
+      const myEmail = String(currentUser?.email || '').trim().toLowerCase();
+      if (!assignee || (assignee !== myName && assignee !== myEmail)) return false;
+    }
     const q = (searchQuery || '').toLowerCase().trim();
     const matchesSearch = !q ||
       String(o.title || '').toLowerCase().includes(q) ||
@@ -4128,7 +4187,7 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                               {/* View Details */}
                               <button
                                 type="button"
-                                onClick={() => setViewingContact(cnt)}
+                                onClick={() => handleOpenContactDetails(cnt)}
                                 title="View Complete Contact Profile"
                                 style={{
                                   display: 'inline-flex',
