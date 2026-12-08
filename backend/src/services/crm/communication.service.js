@@ -23,9 +23,26 @@ export const communicationService = {
     const customerId = data.customerId ? String(data.customerId) : null;
     const leadId = data.leadId ? String(data.leadId) : null;
     const contactId = data.contactId ? String(data.contactId) : null;
+    const entityType = data.entityType ? String(data.entityType).toUpperCase() : (customerId ? 'CUSTOMER' : leadId ? 'LEAD' : contactId ? 'CONTACT' : 'OPPORTUNITY');
+    const entityId = data.entityId ? String(data.entityId) : (customerId || leadId || contactId || null);
 
-    if (!customerId && !leadId) {
-      throw coreError('Communication must be linked to either a Customer or a Lead.');
+    if (!customerId && !leadId && !contactId && !entityId) {
+      throw coreError('Communication must be linked to a Lead, Customer, Contact, or Opportunity.');
+    }
+
+    // Lock check: block follow-up notes after Final Submit for that stage
+    if (leadId) {
+      const lead = await prisma.lead.findFirst({ where: { id: leadId, companyId }, select: { finalSubmitted: true } });
+      if (lead?.finalSubmitted) throw coreError('This Lead is Final Submitted and locked. Follow-up notes cannot be added.');
+    } else if (customerId && entityType === 'CUSTOMER') {
+      const cust = await prisma.crmCustomer.findFirst({ where: { id: customerId, companyId }, select: { finalSubmitted: true } });
+      if (cust?.finalSubmitted) throw coreError('This Customer is Final Submitted and locked. Follow-up notes cannot be added.');
+    } else if (contactId) {
+      const cnt = await prisma.crmContact.findFirst({ where: { id: contactId, companyId }, select: { finalSubmitted: true } });
+      if (cnt?.finalSubmitted) throw coreError('This Contact is Final Submitted and locked. Follow-up notes cannot be added.');
+    } else if (entityType === 'OPPORTUNITY' && entityId) {
+      const opp = await prisma.crmOpportunity.findFirst({ where: { id: entityId, companyId }, select: { finalSubmitted: true } });
+      if (opp?.finalSubmitted) throw coreError('This Opportunity is Final Submitted and locked. Follow-up notes cannot be added.');
     }
 
     const employeeId = String(data.employeeId || currentUser.userId || currentUser.id || '');
@@ -47,15 +64,15 @@ export const communicationService = {
       },
     });
 
-    // If next follow-up date is provided, automatically generate a follow-up task
+    // If next follow-up date is provided, create work item + notifications
     if (data.nextFollowUpDate) {
       try {
         const crmService = await prisma.service.findFirst({
           where: { code: 'crm_sales' },
         });
 
-        if (crmService && employeeId) {
-          const dueDate = new Date(data.nextFollowUpDate);
+        const dueDate = new Date(data.nextFollowUpDate);
+        if (crmService && employeeId && entityId) {
           await prisma.serviceWorkItem.create({
             data: {
               companyId,
@@ -67,23 +84,36 @@ export const communicationService = {
               description: data.notes?.trim() || `Follow-up scheduled from ${data.communicationType}`,
               status: 'TODO',
               priority: 'HIGH',
-              entityType: customerId ? 'CUSTOMER' : 'LEAD',
-              entityId: customerId || leadId,
+              entityType,
+              entityId,
               dueDate,
             },
           });
+        }
 
-          // Phase 1 Notification
+        // Notify the assigned/logging employee (only they see their own follow-up)
+        if (employeeId && currentUser.role === 'EMPLOYEE') {
           await notificationService.createNotification({
             companyId,
             recipientId: employeeId,
             category: 'TASK',
-            title: `Follow-up Scheduled: ${data.subject.trim()}`,
-            message: `Scheduled follow-up on ${dueDate.toLocaleDateString()} for ${employeeName}`,
-            entityType: customerId ? 'CUSTOMER' : 'LEAD',
-            entityId: customerId || leadId,
+            title: `Follow-up Scheduled (${entityType}): ${data.subject.trim()}`,
+            message: `Your follow-up on ${dueDate.toLocaleDateString()} — ${data.notes?.trim() || data.subject.trim()}`,
+            entityType,
+            entityId,
           });
         }
+
+        // Always notify Managers (Team Leader, Department Head, Company Admin) of all follow-ups
+        await notificationService.createNotification({
+          companyId,
+          recipientId: 'MANAGERS',
+          category: 'TASK',
+          title: `Follow-up (${entityType}): ${data.subject.trim()}`,
+          message: `${employeeName} scheduled follow-up on ${dueDate.toLocaleDateString()} — ${data.notes?.trim() || data.subject.trim()}`,
+          entityType,
+          entityId,
+        });
       } catch (err) {
         console.error('Error auto-creating follow-up work item:', err.message);
       }

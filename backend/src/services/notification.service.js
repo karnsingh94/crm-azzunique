@@ -15,22 +15,22 @@ export const notificationService = {
         const managers = await prisma.companyEmployee.findMany({
           where: {
             companyId,
-            accessRole: { in: ['DEPARTMENT_HEAD', 'SERVICE_HEAD'] },
+            accessRole: { in: ['DEPARTMENT_HEAD', 'SERVICE_HEAD', 'TEAM_LEADER'] },
             status: 'ACTIVE',
           },
           select: { id: true },
         });
 
         // Also add the main clientAdmin user id
-        const recipientIds = managers.map(m => m.id);
+        const recipientSet = new Set(managers.map((m) => String(m.id)));
         const clientAdmin = await prisma.clientAdmin.findUnique({
           where: { id: companyId },
           select: { id: true },
         });
-        if (clientAdmin) recipientIds.push(clientAdmin.id);
+        if (clientAdmin) recipientSet.add(String(clientAdmin.id));
 
         const notifications = await Promise.all(
-          recipientIds.map(rid =>
+          Array.from(recipientSet).map((rid) =>
             prisma.notification.create({
               data: {
                 companyId,

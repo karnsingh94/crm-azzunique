@@ -897,6 +897,22 @@ input[type="submit"],
   overflow-y: auto;
 }
 
+.resp-modal-footer {
+  padding: 1rem 1.75rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  background-color: #fafbfc;
+}
+
+[data-theme="dark"] .resp-modal-footer {
+  border-top-color: #26283b;
+  background-color: #12131c;
+}
+
 .resp-toast-container {
   position: fixed;
   top: 20px;
@@ -1013,6 +1029,10 @@ input[type="submit"],
 
   .resp-modal-body {
     padding: 1rem 1.1rem;
+  }
+
+  .resp-modal-footer {
+    padding: 0.85rem 1.1rem;
   }
 
   .resp-toast-container {

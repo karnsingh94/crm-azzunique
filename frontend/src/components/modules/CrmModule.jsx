@@ -1582,63 +1582,128 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
     }
   };
 
-  // Open Log Touchpoint Modal
-  const handleOpenLogTouchpoint = (customer) => {
-    setLoggingTouchpointCustomer(customer);
+  // Open Log Touchpoint Modal (works for Lead, Customer, Contact, Opportunity until Final Submit)
+  const handleOpenLogTouchpoint = (targetObj) => {
+    if (!targetObj) return;
+    if (targetObj.finalSubmitted) {
+      showToast('Locked', 'This stage is Final Submitted. Follow-up notes cannot be added.', 'warning');
+      return;
+    }
+    setLoggingTouchpointCustomer({
+      ...targetObj,
+      entityType: targetObj.entityType || 'CUSTOMER',
+    });
     setTouchpointForm({
       type: 'CALL',
-      title: 'Customer Follow-up Discussion',
+      title: `${targetObj.entityType === 'LEAD' ? 'Lead' : targetObj.entityType === 'CONTACT' ? 'Contact' : targetObj.entityType === 'OPPORTUNITY' ? 'Deal' : 'Customer'} Follow-up Discussion`,
       notes: '',
       nextFollowUp: '',
     });
   };
 
-  // Save Touchpoint (Call, Meeting, Email, Note)
+  // Save Touchpoint (Call, Meeting, Email, Note) + Follow-up Notification across all 4 stages
   const handleSaveTouchpoint = async (e, customTarget = null) => {
     if (e && e.preventDefault) e.preventDefault();
     const target = customTarget || loggingTouchpointCustomer;
     if (!target) return;
+
+    if (target.finalSubmitted) {
+      showToast('Locked', 'This stage is Final Submitted. Follow-up notes cannot be added.', 'warning');
+      return;
+    }
 
     if (!touchpointForm.notes?.trim() && !touchpointForm.title?.trim()) {
       showToast('Validation Error', 'Please enter discussion notes or touchpoint summary.', 'danger');
       return;
     }
 
+    const entityType = target.entityType || 'CUSTOMER';
+    const commTypeMap = {
+      CALL: 'PHONE_CALL',
+      WHATSAPP: 'WHATSAPP',
+      EMAIL: 'EMAIL',
+      MEETING: 'MEETING',
+      NOTE: 'OTHER',
+    };
+
     setIsSavingTouchpoint(true);
     try {
-      const parsed = parseCustomerRequirementsAndLogs(target.requirements);
-      const newActivity = {
-        id: 'tp_' + Date.now(),
-        type: touchpointForm.type || 'CALL',
-        title: touchpointForm.title?.trim() || `${touchpointForm.type || 'CALL'} with Client`,
-        notes: touchpointForm.notes?.trim(),
-        nextFollowUp: touchpointForm.nextFollowUp || null,
-        authorName: currentRepName,
-        createdAt: new Date().toISOString(),
-      };
-      const updatedActivities = [newActivity, ...(parsed.activities || [])];
-      const serialized = serializeCustomerRequirementsAndLogs(parsed.requirementsText, updatedActivities, parsed.metadata);
+      // 1. Log communication & generate follow-up notification (Employee sees own; Managers see all)
+      await api.post(`/companies/${activeCompany.id}/crm/communications`, {
+        entityType,
+        entityId: target.id,
+        leadId: entityType === 'LEAD' ? target.id : undefined,
+        customerId: entityType === 'CUSTOMER' ? target.id : (target.customerId || undefined),
+        contactId: entityType === 'CONTACT' ? target.id : undefined,
+        communicationType: commTypeMap[touchpointForm.type] || 'PHONE_CALL',
+        subject: touchpointForm.title?.trim() || `${touchpointForm.type || 'CALL'} with Client`,
+        notes: touchpointForm.notes?.trim() || '',
+        nextFollowUpDate: touchpointForm.nextFollowUp || null,
+      });
 
-      const payload = { requirements: serialized };
-      if (!target.assignedTo) {
-        payload.assignedTo = currentRepName;
-      }
-      if (touchpointForm.nextFollowUp) {
-        payload.status = 'FOLLOW_UP_NEEDED';
+      const summaryNote = `[${touchpointForm.type || 'CALL'}] ${touchpointForm.title?.trim() || 'Follow-up'}: ${touchpointForm.notes?.trim() || ''}${touchpointForm.nextFollowUp ? ` (Next Follow-Up: ${touchpointForm.nextFollowUp})` : ''}`;
+
+      if (entityType === 'CUSTOMER' && target.id) {
+        const parsed = parseCustomerRequirementsAndLogs(target.requirements);
+        const newActivity = {
+          id: 'tp_' + Date.now(),
+          type: touchpointForm.type || 'CALL',
+          title: touchpointForm.title?.trim() || `${touchpointForm.type || 'CALL'} with Client`,
+          notes: touchpointForm.notes?.trim(),
+          nextFollowUp: touchpointForm.nextFollowUp || null,
+          authorName: currentRepName,
+          createdAt: new Date().toISOString(),
+        };
+        const updatedActivities = [newActivity, ...(parsed.activities || [])];
+        const serialized = serializeCustomerRequirementsAndLogs(parsed.requirementsText, updatedActivities, parsed.metadata);
+
+        const payload = { requirements: serialized, addClientUpdate: summaryNote };
+        if (!target.assignedTo) {
+          payload.assignedTo = currentRepName;
+        }
+        if (touchpointForm.nextFollowUp) {
+          payload.status = 'FOLLOW_UP_NEEDED';
+        }
+
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/customers/${target.id}`, payload);
+        const updated = res.data?.data || res.data;
+        setCustomers((current) => current.map((c) => (c.id === target.id ? updated : c)));
+        if (viewingCustomer?.id === target.id) {
+          setViewingCustomer(updated);
+        }
+      } else if (entityType === 'LEAD' && target.id) {
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/leads/${target.id}`, {
+          addClientUpdate: summaryNote,
+          ...(touchpointForm.nextFollowUp ? { nextFollowUpDate: touchpointForm.nextFollowUp } : {}),
+        });
+        const updated = res.data?.data || res.data;
+        setLeads((current) => current.map((l) => (l.id === target.id ? updated : l)));
+        if (viewingLead?.id === target.id) setViewingLead(updated);
+      } else if (entityType === 'CONTACT' && target.id) {
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/contacts/${target.id}`, {
+          addClientUpdate: summaryNote,
+        });
+        const updated = res.data?.data || res.data;
+        setContacts((current) => current.map((c) => (c.id === target.id ? updated : c)));
+        if (viewingContact?.id === target.id) setViewingContact(updated);
+      } else if (entityType === 'OPPORTUNITY' && target.id) {
+        const res = await api.patch(`/companies/${activeCompany.id}/crm/opportunities/${target.id}`, {
+          addClientUpdate: summaryNote,
+        });
+        const updated = res.data?.data || res.data;
+        setOpportunities((current) => current.map((o) => (o.id === target.id ? updated : o)));
+        if (viewingOpportunity?.id === target.id) setViewingOpportunity(updated);
       }
 
-      const res = await api.patch(
-        `/companies/${activeCompany.id}/crm/customers/${target.id}`,
-        payload
-      );
-      const updated = res.data?.data || res.data;
-      setCustomers((current) => current.map((c) => (c.id === target.id ? updated : c)));
-      if (viewingCustomer?.id === target.id) {
-        setViewingCustomer(updated);
-      }
       setLoggingTouchpointCustomer(null);
       setTouchpointForm({ type: 'CALL', title: '', notes: '', nextFollowUp: '' });
-      showToast('Touchpoint Logged! 📞', `Activity successfully recorded for "${target.companyName}".`, 'success');
+      showToast(
+        'Follow-Up Note Saved! 📞',
+        touchpointForm.nextFollowUp
+          ? `Note saved & follow-up notification scheduled for ${touchpointForm.nextFollowUp}.`
+          : `Activity recorded for "${target.companyName || target.contactPerson || 'Client'}".`,
+        'success'
+      );
     } catch (err) {
       showToast('Save Failed', err.message || 'Could not record touchpoint.', 'danger');
     } finally {
@@ -2997,6 +3062,41 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             <span>👁️</span> Details
                           </button>
 
+                          {!lead.finalSubmitted && lead.status !== 'WON' && lead.status !== 'LOST' && !lead.convertedCustomerId && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenLogTouchpoint({
+                                  entityType: 'LEAD',
+                                  id: lead.id,
+                                  companyName: lead.company || lead.name,
+                                  contactPerson: lead.name,
+                                  phone: lead.phone,
+                                  email: lead.email,
+                                  assignedTo: lead.assignedTo,
+                                  finalSubmitted: lead.finalSubmitted,
+                                });
+                              }}
+                              title="Log Follow-up Note & Notification for this Lead"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                padding: '0.35rem 0.65rem',
+                                borderRadius: '6px',
+                                background: '#faf5ff',
+                                color: '#7e22ce',
+                                border: '1px solid #e9d5ff',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <span>📞</span> Note
+                            </button>
+                          )}
+
                           {isManagerRole && canPerformAction('leads') && (
                             (lead.status === 'WON' || lead.status === 'LOST') ? (
                               <span
@@ -3657,11 +3757,11 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
 
                           <td style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', justifyContent: 'flex-end' }}>
-                              {/* Prominent Quick Log Call / Note Action */}
-                              {canPerformAction('customers') && (
+                              {/* Prominent Quick Log Call / Note Action (until Final Submit) */}
+                              {canPerformAction('customers') && !cust.finalSubmitted && (
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenLogTouchpoint(cust)}
+                                  onClick={() => handleOpenLogTouchpoint({ ...cust, entityType: 'CUSTOMER' })}
                                   title="Log a phone call, client meeting, or follow-up note"
                                   style={{
                                     display: 'inline-flex',
@@ -4230,18 +4330,21 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                                 </button>
                               )}
 
-                              {/* Log Touchpoint / Discussion Note */}
-                              {canPerformAction('customers') && (
+                              {/* Log Touchpoint / Discussion Note (until Final Submit) */}
+                              {(canPerformAction('contacts') || canPerformAction('customers')) && !cnt.finalSubmitted && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const targetCust = matchedCustomer || {
-                                      companyName: cnt.companyName,
+                                    handleOpenLogTouchpoint({
+                                      entityType: 'CONTACT',
+                                      id: cnt.id,
+                                      customerId: cnt.customerId || matchedCustomer?.id || null,
+                                      companyName: cnt.companyName || cnt.name,
                                       contactPerson: cnt.name,
                                       phone: cnt.phone,
                                       email: cnt.email,
-                                    };
-                                    handleOpenLogTouchpoint(targetCust);
+                                      finalSubmitted: cnt.finalSubmitted,
+                                    });
                                   }}
                                   title={`Log Call or Discussion Note with ${cnt.name}`}
                                   style={{
@@ -4445,6 +4548,37 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                             <span>{opp.stage === 'WON' || opp.stage === 'LOST' ? '👁️' : '💼'}</span>{' '}
                             {opp.stage === 'WON' || opp.stage === 'LOST' ? 'Details' : 'Manage Deal'}
                           </button>
+                          {!opp.finalSubmitted && opp.stage !== 'WON' && opp.stage !== 'LOST' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenLogTouchpoint({
+                                  entityType: 'OPPORTUNITY',
+                                  id: opp.id,
+                                  companyName: opp.companyName,
+                                  contactPerson: opp.title,
+                                  finalSubmitted: opp.finalSubmitted,
+                                });
+                              }}
+                              title="Log Follow-up Note & Notification for this Opportunity"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                padding: '0.35rem 0.65rem',
+                                borderRadius: '6px',
+                                background: '#faf5ff',
+                                color: '#7e22ce',
+                                border: '1px solid #e9d5ff',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <span>📞</span> Note
+                            </button>
+                          )}
                           {hasSalesAccess && canPerformAction('sales') && opp.stage !== 'WON' && opp.stage !== 'LOST' && (
                             <Link
                               href={`/sales/quotations?customer=${encodeURIComponent(opp.companyName)}&opportunityId=${encodeURIComponent(opp.id)}`}
@@ -6180,10 +6314,10 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                     </button>
                   )}
 
-                  {canPerformAction('customers') && (
+                  {canPerformAction('customers') && !viewingCustomer.finalSubmitted && (
                     <button
                       type="button"
-                      onClick={() => handleOpenLogTouchpoint(viewingCustomer)}
+                      onClick={() => handleOpenLogTouchpoint({ ...viewingCustomer, entityType: 'CUSTOMER' })}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -7718,15 +7852,19 @@ export default function CrmModule({ activeCompany, showToast, initialSubTab, has
                   </a>
                 )}
 
-                {canPerformAction('customers') && (
+                {(canPerformAction('contacts') || canPerformAction('customers')) && !viewingContact.finalSubmitted && (
                   <button
                     type="button"
                     onClick={() => {
-                      const c = matchedCust || {
-                        companyName: viewingContact.companyName,
+                      const c = {
+                        entityType: 'CONTACT',
+                        id: viewingContact.id,
+                        customerId: viewingContact.customerId || matchedCust?.id || null,
+                        companyName: viewingContact.companyName || viewingContact.name,
                         contactPerson: viewingContact.name,
                         phone: viewingContact.phone,
                         email: viewingContact.email,
+                        finalSubmitted: viewingContact.finalSubmitted,
                       };
                       setViewingContact(null);
                       handleOpenLogTouchpoint(c);

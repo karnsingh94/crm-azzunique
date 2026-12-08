@@ -83,11 +83,6 @@ export function AnimatedModal({
   return (
     <div
       className={`resp-modal-backdrop ${isClosing ? 'closing' : ''} ${className}`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          handleClose(e);
-        }
-      }}
     >
       <div
         className={`resp-modal-card ${isClosing ? 'closing' : ''}`}

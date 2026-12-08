@@ -65,7 +65,6 @@ export default function LeadIntegrationsModal({ companyId, isOpen, onClose, show
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(4px)', padding: '1rem',
       }}
-      onClick={onClose}
     >
       <div
         style={{
