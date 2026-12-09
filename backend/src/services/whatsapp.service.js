@@ -32,8 +32,8 @@ async function getAuthToken() {
   }
 
   const baseUrl = (process.env.WHATSAPP_API_BASE_URL || 'https://aumsg.in').replace(/\/+$/, '');
-  const email = process.env.WHATSAPP_EMAIL?.trim();
-  const password = process.env.WHATSAPP_PASSWORD?.trim();
+  const email = (process.env.WHATSAPP_EMAIL || process.env.WHATSAPP_API_USERNAME)?.trim();
+  const password = (process.env.WHATSAPP_PASSWORD || process.env.WHATSAPP_API_PASSWORD)?.trim();
 
   if (!email || !password) {
     return null;
@@ -85,10 +85,10 @@ export async function sendWhatsAppMessage({ to, message, documentUrl = null, fil
   const instanceId = process.env.WHATSAPP_INSTANCE_ID?.trim() || undefined;
   const apiKey = await getAuthToken();
 
-  if (!apiKey && !process.env.WHATSAPP_PASSWORD?.trim()) {
+  if (!apiKey && !(process.env.WHATSAPP_PASSWORD || process.env.WHATSAPP_API_PASSWORD)?.trim()) {
     return {
       sent: false,
-      reason: 'WhatsApp credentials not configured. Please set WHATSAPP_PASSWORD or WHATSAPP_API_KEY in backend/.env.',
+      reason: 'WhatsApp credentials not configured. Please set WHATSAPP_API_KEY / WHATSAPP_TOKEN in backend/.env.',
     };
   }
 
@@ -100,36 +100,57 @@ export async function sendWhatsAppMessage({ to, message, documentUrl = null, fil
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
+  // Clean payload matching aumsg.in (/api/whatsapp/send): token, number, message (+ optional media_url/filename)
   const payload = {
+    token: apiKey,
     number: normalizedPhone,
-    to: normalizedPhone,
-    phone: normalizedPhone,
-    type: documentUrl ? 'media' : 'text',
     message,
-    text: { body: message },
     ...(documentUrl
       ? {
           media_url: documentUrl,
-          document: { link: documentUrl, filename: filename || 'document.pdf', caption: message },
           filename: filename || 'document.pdf',
         }
       : {}),
-    ...(instanceId ? { instance_id: instanceId, instanceId } : {}),
-    ...(apiKey ? { access_token: apiKey, api_key: apiKey, token: apiKey } : {}),
+    ...(instanceId ? { instance_id: instanceId } : {}),
   };
 
   try {
-    const response = await fetch(sendUrl, {
+    let response = await fetch(sendUrl, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
     });
 
-    const data = await response.json().catch(() => null);
+    let data = await response.json().catch(() => null);
+
+    // Fallback to GET URL if POST fails on text-only messages (aumsg.in supports simple GET URL)
+    if ((!response.ok || data?.ok === false) && !documentUrl && apiKey) {
+      const candidateQueries = [
+        new URLSearchParams({ token: apiKey, number: normalizedPhone, message }),
+        new URLSearchParams({ token: apiKey, number: normalizedPhone, text: message }),
+      ];
+      for (const qs of candidateQueries) {
+        const getResponse = await fetch(`${sendUrl}?${qs.toString()}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const getData = await getResponse.json().catch(() => null);
+        if (getResponse.ok && getData?.ok !== false) {
+          response = getResponse;
+          data = getData;
+          break;
+        }
+      }
+    }
+
     if (!response.ok || data?.ok === false) {
       const errMsg = data?.message || data?.error || `HTTP ${response.status}`;
-      logger.warn(`[WhatsApp] Failed to send to ${normalizedPhone}: ${errMsg}`);
-      return { sent: false, reason: `WhatsApp gateway error: ${errMsg}` };
+      logger.warn(`[WhatsApp] Failed to send to ${normalizedPhone}: ${errMsg} | body=${JSON.stringify(data)}`);
+      const hint =
+        String(errMsg).toLowerCase() === 'bad-request'
+          ? ' (Check that your WhatsApp QR session on aumsg.in is connected and the recipient number is a valid WhatsApp number.)'
+          : '';
+      return { sent: false, reason: `WhatsApp gateway error: ${errMsg}${hint}` };
     }
 
     logger.info(`[WhatsApp] Sent message to ${normalizedPhone} via ${sendUrl}`);
