@@ -109,7 +109,15 @@ export function extractToken(req) {
     return authHeader.slice(7).trim();
   }
 
-  // 2. Check Cookie header
+  // 2. Check explicit query param (e.g. for secure media/image embeds) before cookies
+  if (req.query && typeof req.query.token === 'string' && req.query.token.trim()) {
+    return req.query.token.trim();
+  }
+  if (req.query && typeof req.query.auth_token === 'string' && req.query.auth_token.trim()) {
+    return req.query.auth_token.trim();
+  }
+
+  // 3. Check Cookie header
   const cookieHeader = req.headers['cookie'];
   if (cookieHeader) {
     const cookies = cookieHeader.split(';').reduce((acc, pair) => {
@@ -123,14 +131,6 @@ export function extractToken(req) {
     if (cookies['azzunique_super_session']) return cookies['azzunique_super_session'];
     if (cookies['azzuniqe_super_session']) return cookies['azzuniqe_super_session'];
     if (cookies['auth_token']) return cookies['auth_token'];
-  }
-
-  // 3. Check query param (e.g. for secure media/image embeds)
-  if (req.query && typeof req.query.token === 'string' && req.query.token.trim()) {
-    return req.query.token.trim();
-  }
-  if (req.query && typeof req.query.auth_token === 'string' && req.query.auth_token.trim()) {
-    return req.query.auth_token.trim();
   }
 
   return null;

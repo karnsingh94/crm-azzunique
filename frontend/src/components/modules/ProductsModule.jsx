@@ -30,6 +30,16 @@ function getProductImageUrl(imageUrl, companyId, productId) {
   if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://') || imageUrl.startsWith('data:')) {
     return imageUrl;
   }
+  if (imageUrl.startsWith('/uploads/')) {
+    return `${API_BASE}${imageUrl}`;
+  }
+  const token = getStoredToken();
+  const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : '';
+  return `${API_BASE}/companies/${companyId}/products/${productId}/image${tokenQuery}`;
+}
+
+function getProductImageFallbackUrl(imageUrl, companyId, productId) {
+  if (!imageUrl || !companyId || !productId) return null;
   const token = getStoredToken();
   const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : '';
   return `${API_BASE}/companies/${companyId}/products/${productId}/image${tokenQuery}`;
@@ -2281,6 +2291,13 @@ export default function ProductsModule({ activeCompany, showToast, initialSubTab
                     objectFit: 'contain',
                     borderRadius: '6px',
                     cursor: 'pointer',
+                  }}
+                  onError={(e) => {
+                    const fallback = getProductImageFallbackUrl(productToView.imageUrl, activeCompany?.id, productToView.id);
+                    if (fallback && e.currentTarget.src !== fallback && !e.currentTarget.dataset.triedFallback) {
+                      e.currentTarget.dataset.triedFallback = '1';
+                      e.currentTarget.src = fallback;
+                    }
                   }}
                   onClick={() =>
                     setImageToEnlarge({
