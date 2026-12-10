@@ -109,32 +109,122 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
   const [showAddOrderModal, setShowAddOrderModal] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState([]);
+  const [crmCustomers, setCrmCustomers] = useState([]);
 
   const createEmptyLineItem = () => ({
+    productId: '',
     item: '',
+    sku: '',
+    description: '',
+    hsnCode: '',
+    category: '',
     qty: 1,
+    uom: 'PCS',
     rate: '',
+    mrp: '',
+    discount: '0',
     gst: '18',
+    taxAmount: 0,
     total: 0,
   });
 
-  const calculateItemLineTotal = (it) => {
+  const calculateItemLineMetrics = (it) => {
     const qty = parseFloat(it.qty) || 0;
     const rate = parseFloat(it.rate) || 0;
-    const gstPct = parseFloat(it.gst) || 0;
-    const base = qty * rate;
-    return base + (base * gstPct) / 100;
+    const discPct = Math.min(100, Math.max(0, parseFloat(it.discount) || 0));
+    const gstPct = Math.max(0, parseFloat(it.gst) || 0);
+    const gross = qty * rate;
+    const discountAmt = (gross * discPct) / 100;
+    const taxable = Math.max(0, gross - discountAmt);
+    const taxAmount = (taxable * gstPct) / 100;
+    const total = taxable + taxAmount;
+    return {
+      gross,
+      discountAmt,
+      taxable,
+      taxAmount: +taxAmount.toFixed(2),
+      total: +total.toFixed(2),
+    };
   };
 
-  const [orderForm, setOrderForm] = useState({
+  const calculateItemLineTotal = (it) => calculateItemLineMetrics(it).total;
+
+  const createEmptyOrderForm = () => ({
+    orderNo: `SO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    date: new Date().toISOString().slice(0, 10),
     customer: '',
+    customerId: '',
+    customerCode: '',
+    contactPerson: '',
+    mobileNumber: '',
+    email: '',
+    soType: 'STANDARD',
+    quotationRef: '',
+    billingCompanyName: '',
+    gstin: '',
+    billingAddress: '',
+    country: 'India',
+    state: '',
+    city: '',
+    pincode: '',
     assignedTo: '',
+    taxMode: 'INTRA',
     items: [createEmptyLineItem()],
+    subtotal: 0,
+    totalDiscount: 0,
+    taxableAmount: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    otherCharges: 0,
+    roundOff: 0,
+    grandTotal: 0,
     notes: '',
     itemsCount: 1,
     amount: '',
     status: 'PENDING_APPROVAL',
   });
+
+  const recalculateOrderTotals = (items, formState) => {
+    let subtotal = 0;
+    let totalDiscount = 0;
+    let taxableAmount = 0;
+    let totalTax = 0;
+    let totalUnits = 0;
+
+    const normalizedItems = items.map((it) => {
+      const m = calculateItemLineMetrics(it);
+      subtotal += m.gross;
+      totalDiscount += m.discountAmt;
+      taxableAmount += m.taxable;
+      totalTax += m.taxAmount;
+      totalUnits += parseInt(it.qty, 10) || 0;
+      return { ...it, taxAmount: m.taxAmount, total: m.total };
+    });
+
+    const isInterState = formState.taxMode === 'INTER';
+    const cgst = isInterState ? 0 : +(totalTax / 2).toFixed(2);
+    const sgst = isInterState ? 0 : +(totalTax / 2).toFixed(2);
+    const igst = isInterState ? +totalTax.toFixed(2) : 0;
+    const otherCharges = parseFloat(formState.otherCharges) || 0;
+    const roundOff = parseFloat(formState.roundOff) || 0;
+    const grandTotal = Math.max(0, +(taxableAmount + cgst + sgst + igst + otherCharges + roundOff).toFixed(2));
+
+    return {
+      items: normalizedItems,
+      itemsCount: totalUnits || normalizedItems.length,
+      subtotal: +subtotal.toFixed(2),
+      totalDiscount: +totalDiscount.toFixed(2),
+      taxableAmount: +taxableAmount.toFixed(2),
+      cgst,
+      sgst,
+      igst,
+      grandTotal,
+      amount: grandTotal > 0 ? grandTotal.toFixed(2) : '',
+    };
+  };
+
+  const [orderForm, setOrderForm] = useState(createEmptyOrderForm);
 
   const handleOrderItemChange = (index, field, value) => {
     if (field === 'item') {
@@ -153,48 +243,47 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
       const updated = [...prev.items];
       const target = { ...updated[index], [field]: value };
 
-      // If user selected an item from catalog, auto-fill unit selling price
-      if (field === 'item') {
-        const found = catalogProducts.find((p) => p.name === value || p.sku === value);
-        if (found && found.sellingPrice) {
-          target.rate = found.sellingPrice;
+      // Auto-fill all Product Details from catalog when product name or SKU matches
+      if (field === 'item' || field === 'sku') {
+        const key = String(value || '').trim().toLowerCase();
+        const found = catalogProducts.find(
+          (p) => (p.name && p.name.toLowerCase() === key) || (p.sku && p.sku.toLowerCase() === key)
+        );
+        if (found) {
+          target.productId = found.id || '';
+          target.item = found.name || target.item;
+          target.sku = found.sku || '';
+          target.description = found.description || '';
+          target.hsnCode = found.hsnCode || '';
+          target.category = found.category || '';
+          target.uom = found.uom || 'PCS';
+          target.rate = found.sellingPrice ?? target.rate;
+          target.mrp = found.mrp ?? '';
+          target.discount = found.discount ?? '0';
+          target.gst = found.taxRate !== undefined && found.taxRate !== null ? String(found.taxRate) : '18';
         }
       }
 
-      target.total = calculateItemLineTotal(target);
       updated[index] = target;
-
-      const grandTotal = updated.reduce((sum, it) => sum + (parseFloat(it.total) || 0), 0);
-      const totalUnits = updated.reduce((sum, it) => sum + (parseInt(it.qty) || 1), 0);
-
-      return {
-        ...prev,
-        items: updated,
-        itemsCount: totalUnits,
-        amount: grandTotal > 0 ? grandTotal.toFixed(2) : prev.amount,
-      };
+      const totals = recalculateOrderTotals(updated, prev);
+      return { ...prev, ...totals };
     });
   };
 
   const handleAddOrderItem = () => {
-    setOrderForm((prev) => ({
-      ...prev,
-      items: [...prev.items, createEmptyLineItem()],
-    }));
+    setOrderForm((prev) => {
+      const updated = [...prev.items, createEmptyLineItem()];
+      const totals = recalculateOrderTotals(updated, prev);
+      return { ...prev, ...totals };
+    });
   };
 
   const handleRemoveOrderItem = (index) => {
     setOrderForm((prev) => {
       if (prev.items.length <= 1) return prev;
       const updated = prev.items.filter((_, i) => i !== index);
-      const grandTotal = updated.reduce((sum, it) => sum + (parseFloat(it.total) || 0), 0);
-      const totalUnits = updated.reduce((sum, it) => sum + (parseInt(it.qty) || 1), 0);
-      return {
-        ...prev,
-        items: updated,
-        itemsCount: totalUnits,
-        amount: grandTotal > 0 ? grandTotal.toFixed(2) : '',
-      };
+      const totals = recalculateOrderTotals(updated, prev);
+      return { ...prev, ...totals };
     });
   };
 
@@ -213,7 +302,7 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
     }
   };
 
-  // Load catalog products for auto-suggestion
+  // Load catalog products & CRM customers for auto-suggestion
   useEffect(() => {
     if (!activeCompany?.id) return;
     const fetchCatalog = async () => {
@@ -222,7 +311,14 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
         if (res.data) setCatalogProducts(res.data);
       } catch {}
     };
+    const fetchCustomers = async () => {
+      try {
+        const res = await api.get(`/companies/${activeCompany.id}/crm/customers`);
+        if (res.data) setCrmCustomers(Array.isArray(res.data) ? res.data : res.data?.data || []);
+      } catch {}
+    };
     fetchCatalog();
+    fetchCustomers();
   }, [activeCompany?.id]);
 
   useEffect(() => {
@@ -231,8 +327,16 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
 
   const handleCreateOrder = async (e) => {
     e.preventDefault();
-    if (!orderForm.customer || !orderForm.amount) {
+    if (!orderForm.customer?.trim() || (!orderForm.amount && !orderForm.grandTotal)) {
       showToast('Validation Error', 'Customer and order amount are required', 'danger');
+      return;
+    }
+    if (orderForm.mobileNumber && !/^[6-9]\d{9}$/.test(orderForm.mobileNumber.trim())) {
+      showToast('Validation Error', 'Mobile Number must be 10 digits starting with 6, 7, 8, or 9.', 'danger');
+      return;
+    }
+    if (orderForm.pincode && !/^[1-9]\d{5}$/.test(orderForm.pincode.trim())) {
+      showToast('Validation Error', 'Pincode must be a valid 6-digit number.', 'danger');
       return;
     }
     setIsSavingOrder(true);
@@ -240,7 +344,7 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
       const res = await api.post(`/companies/${activeCompany.id}/sales/orders`, orderForm);
       setOrders([res.data, ...orders]);
       setShowAddOrderModal(false);
-      setOrderForm({ customer: '', assignedTo: '', items: [createEmptyLineItem()], notes: '', itemsCount: 1, amount: '', status: 'PENDING_APPROVAL' });
+      setOrderForm(createEmptyOrderForm());
       showToast('Sales Order Created! 📑', `Order ${res.data.orderNo} registered with line items.`, 'success');
     } catch (err) {
       showToast('Error', err.message || 'Could not create order.', 'danger');
@@ -2110,6 +2214,10 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
         handleAddOrderItem={handleAddOrderItem}
         handleOrderItemChange={handleOrderItemChange}
         handleRemoveOrderItem={handleRemoveOrderItem}
+        recalculateOrderTotals={recalculateOrderTotals}
+        crmCustomers={crmCustomers}
+        quotes={quotes}
+        catalogProducts={catalogProducts}
       />
 
       {/* Create Quotation Modal */}

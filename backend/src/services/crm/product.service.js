@@ -206,6 +206,7 @@ export const productService = {
             requiresMfgDate: Boolean(data.requiresMfgDate),
             requiresExpDate: Boolean(data.requiresExpDate),
             mrp: data.mrp !== undefined && data.mrp !== '' ? parseFloat(data.mrp) : null,
+            discount: data.discount !== undefined && data.discount !== '' ? parseFloat(data.discount) : 0,
             hsnCode: data.hsnCode?.trim() || null,
           },
         });
@@ -331,6 +332,14 @@ export const productService = {
 
     if (data.status !== undefined) {
       updateData.status = data.status.trim() || 'ACTIVE';
+    }
+
+    if (data.mrp !== undefined) {
+      updateData.mrp = data.mrp !== '' && data.mrp !== null ? parseFloat(data.mrp) : null;
+    }
+
+    if (data.discount !== undefined) {
+      updateData.discount = data.discount !== '' && data.discount !== null ? parseFloat(data.discount) : 0;
     }
 
     let sellingPrice = undefined;

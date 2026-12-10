@@ -501,6 +501,8 @@ export default function ProductsModule({ activeCompany, showToast, initialSubTab
         fd.append('uom', productForm.uom || 'PCS');
         fd.append('sellingPrice', sPrice);
         fd.append('purchasePrice', pPrice);
+        if (productForm.mrp !== undefined && productForm.mrp !== '') fd.append('mrp', productForm.mrp);
+        fd.append('discount', productForm.discount !== undefined && productForm.discount !== '' ? productForm.discount : 0);
         fd.append('taxRate', productForm.taxRate !== undefined && productForm.taxRate !== '' ? productForm.taxRate : 18);
         fd.append('stock', productForm.stock !== undefined && productForm.stock !== '' ? productForm.stock : 0);
         fd.append('status', productForm.status || 'ACTIVE');
@@ -573,6 +575,8 @@ export default function ProductsModule({ activeCompany, showToast, initialSubTab
         fd.append('uom', productToEdit.uom);
         fd.append('sellingPrice', sPrice);
         fd.append('purchasePrice', pPrice);
+        if (productToEdit.mrp !== undefined && productToEdit.mrp !== '' && productToEdit.mrp !== null) fd.append('mrp', productToEdit.mrp);
+        fd.append('discount', productToEdit.discount !== undefined && productToEdit.discount !== '' && productToEdit.discount !== null ? productToEdit.discount : 0);
         fd.append('taxRate', productToEdit.taxRate !== undefined && productToEdit.taxRate !== '' ? productToEdit.taxRate : 18);
         fd.append('stock', productToEdit.stock !== undefined && productToEdit.stock !== '' ? productToEdit.stock : 0);
         fd.append('status', productToEdit.status);
@@ -587,6 +591,8 @@ export default function ProductsModule({ activeCompany, showToast, initialSubTab
           uom: productToEdit.uom,
           sellingPrice: sPrice,
           purchasePrice: pPrice,
+          mrp: productToEdit.mrp !== undefined && productToEdit.mrp !== '' && productToEdit.mrp !== null ? parseFloat(productToEdit.mrp) : null,
+          discount: productToEdit.discount !== undefined && productToEdit.discount !== '' && productToEdit.discount !== null ? parseFloat(productToEdit.discount) : 0,
           taxRate: productToEdit.taxRate !== undefined && productToEdit.taxRate !== '' ? parseFloat(productToEdit.taxRate) : 18,
           stock: productToEdit.stock !== undefined && productToEdit.stock !== '' ? parseInt(productToEdit.stock, 10) : 0,
           status: productToEdit.status,
@@ -2048,6 +2054,37 @@ export default function ProductsModule({ activeCompany, showToast, initialSubTab
                 style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
               />
             </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                MRP (₹)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="0.00"
+                value={productForm.mrp ?? ''}
+                onChange={(e) => setProductForm({ ...productForm, mrp: e.target.value })}
+                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                Discount (%)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
+                placeholder="0"
+                value={productForm.discount ?? ''}
+                onChange={(e) => setProductForm({ ...productForm, discount: e.target.value })}
+                style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+            </div>
           </div>
 
           <div style={{ background: '#f8fafc', padding: '0.75rem', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b' }}>
@@ -2237,6 +2274,37 @@ export default function ProductsModule({ activeCompany, showToast, initialSubTab
                   min="0"
                   value={productToEdit.stock ?? 0}
                   onChange={(e) => setProductToEdit({ ...productToEdit, stock: e.target.value })}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                  MRP (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={productToEdit.mrp ?? ''}
+                  onChange={(e) => setProductToEdit({ ...productToEdit, mrp: e.target.value })}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                  Discount (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
+                  placeholder="0"
+                  value={productToEdit.discount ?? 0}
+                  onChange={(e) => setProductToEdit({ ...productToEdit, discount: e.target.value })}
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
                 />
               </div>

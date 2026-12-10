@@ -55,7 +55,25 @@ export const salesOrderService = {
     }
 
     const items = Array.isArray(data.items) && data.items.length > 0 ? data.items : null;
-    const { itemsCount, totalAmount } = computeFinancialTotals(items, data.amount);
+    const { itemsCount, totalAmount: fallbackTotal } = computeFinancialTotals(items, data.amount);
+
+    const toNum = (val, fallback = 0) => {
+      const n = parseFloat(val);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    const subtotal = data.subtotal !== undefined ? toNum(data.subtotal) : fallbackTotal;
+    const totalDiscount = data.totalDiscount !== undefined ? toNum(data.totalDiscount) : 0;
+    const taxableAmount = data.taxableAmount !== undefined ? toNum(data.taxableAmount) : Math.max(0, subtotal - totalDiscount);
+    const cgst = data.cgst !== undefined ? toNum(data.cgst) : 0;
+    const sgst = data.sgst !== undefined ? toNum(data.sgst) : 0;
+    const igst = data.igst !== undefined ? toNum(data.igst) : 0;
+    const otherCharges = data.otherCharges !== undefined ? toNum(data.otherCharges) : 0;
+    const roundOff = data.roundOff !== undefined ? toNum(data.roundOff) : 0;
+    const grandTotal = data.grandTotal !== undefined
+      ? toNum(data.grandTotal)
+      : Math.max(0, +(taxableAmount + cgst + sgst + igst + otherCharges + roundOff).toFixed(2));
+    const totalAmount = items ? grandTotal : fallbackTotal;
 
     const advanceReceived = data.advanceReceived !== undefined && data.advanceReceived !== ''
       ? parseFloat(data.advanceReceived)
@@ -70,8 +88,30 @@ export const salesOrderService = {
         proformaId: data.proformaId ? String(data.proformaId) : null,
         proformaNo: data.proformaNo ? String(data.proformaNo).trim() : null,
         customer,
+        customerCode: data.customerCode ? String(data.customerCode).trim() : null,
+        contactPerson: data.contactPerson ? String(data.contactPerson).trim() : null,
+        mobileNumber: data.mobileNumber ? String(data.mobileNumber).trim() : null,
+        email: data.email ? String(data.email).trim() : null,
+        soType: data.soType ? String(data.soType).trim().toUpperCase() : 'STANDARD',
+        quotationRef: data.quotationRef ? String(data.quotationRef).trim() : null,
+        billingCompanyName: data.billingCompanyName ? String(data.billingCompanyName).trim() : customer,
+        gstin: data.gstin ? String(data.gstin).trim().toUpperCase() : null,
+        billingAddress: data.billingAddress ? String(data.billingAddress).trim() : null,
+        country: data.country ? String(data.country).trim() : 'India',
+        state: data.state ? String(data.state).trim() : null,
+        city: data.city ? String(data.city).trim() : null,
+        pincode: data.pincode ? String(data.pincode).trim() : null,
         date: data.date ? new Date(data.date) : new Date(),
         itemsCount,
+        subtotal,
+        totalDiscount,
+        taxableAmount,
+        cgst,
+        sgst,
+        igst,
+        otherCharges,
+        roundOff,
+        grandTotal: totalAmount,
         amount: totalAmount,
         advanceReceived,
         balancePayable,
