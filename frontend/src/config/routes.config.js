@@ -166,6 +166,18 @@ const COMPANY_ADMIN_ROUTES = [
     icon: 'IconShoppingBag',
     isNav: true,
   },
+  {
+    path: '/sales/reports',
+    label: 'Sales Reports',
+    title: 'Sales Reports & Analytics',
+    description: 'Comprehensive sales order ledger, GST summary, and executive performance reports',
+    parent: '/sales',
+    serviceCode: 'crm_sales',
+    moduleCode: 'sales',
+    subModuleCode: 'sales_reports',
+    icon: 'IconActivity',
+    isNav: true,
+  },
 
   // 3. Purchase & Vendor (purchase_vendor)
   // 3.1 Vendor Directory (vendor)

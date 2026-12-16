@@ -23,6 +23,7 @@ import ServiceDepartments from '../departments/ServiceDepartments';
 import QuotationModal from '../sales/QuotationModal';
 import SalesOrderModal from '../sales/SalesOrderModal';
 import SalesBillModal from '../sales/SalesBillModal';
+import SalesReportView from '../sales/SalesReportView';
 import { useCompanyAuth } from '../../hooks/useCompanyAuth';
 
 export default function SalesModule({ activeCompany, showToast, initialSubTab }) {
@@ -41,6 +42,7 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
     quotes: '/sales/quotations',
     proforma: '/sales/proforma',
     invoices: '/sales/invoices',
+    reports: '/sales/reports',
     departments: '/services/crm-sales/department-head',
   };
 
@@ -56,6 +58,7 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
       if (pathname.includes('/sales/quotations')) resolved = 'quotes';
       else if (pathname.includes('/sales/proforma')) resolved = 'proforma';
       else if (pathname.includes('/sales/invoices')) resolved = 'invoices';
+      else if (pathname.includes('/sales/reports')) resolved = 'reports';
       else if (pathname.includes('/departments') && isCompanyAdmin) resolved = 'departments';
       if (activeTab !== resolved) {
         setActiveTab(resolved);
@@ -1186,6 +1189,31 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
           </span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => handleTabChange('reports')}
+          style={{
+            padding: '0.65rem 1.15rem',
+            fontWeight: activeTab === 'reports' ? 700 : 600,
+            color: activeTab === 'reports' ? '#7f22fe' : '#64748b',
+            borderBottom: activeTab === 'reports' ? '2px solid #7f22fe' : '2px solid transparent',
+            background: activeTab === 'reports' ? '#faf5ff' : 'transparent',
+            borderRadius: '8px 8px 0 0',
+            borderTop: 'none',
+            borderLeft: 'none',
+            borderRight: 'none',
+            fontSize: '0.86rem',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            transition: 'all 0.15s ease',
+          }}
+        >
+          <span>📊</span>
+          <span>Sales Reports</span>
+        </button>
+
         {isCompanyAdmin && (
           <button
             type="button"
@@ -2193,7 +2221,20 @@ export default function SalesModule({ activeCompany, showToast, initialSubTab })
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* 5. DEPARTMENTS CONTENT */}
+      {/* 5. SALES REPORTS CONTENT */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'reports' && (
+        <SalesReportView
+          activeCompany={activeCompany}
+          orders={orders}
+          quotes={quotes}
+          proformas={proformas}
+          invoices={invoices}
+        />
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* 6. DEPARTMENTS CONTENT */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'departments' && isCompanyAdmin && (
         <ServiceDepartments
