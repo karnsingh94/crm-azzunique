@@ -15,6 +15,15 @@ const COMPANY_STAFF_ROLES = ['DEPARTMENT_HEAD', 'SERVICE_HEAD', 'TEAM_LEADER', '
 const DEFAULT_SESSION_SECONDS = 24 * 60 * 60;
 const REMEMBERED_SESSION_SECONDS = 30 * DEFAULT_SESSION_SECONDS;
 
+function inactivePanelError(code = 'PANEL_INACTIVE') {
+  const error = new Error(
+    'Your panel is currently inactive. Please contact your administrator to activate your panel.'
+  );
+  error.statusCode = 403;
+  error.code = code;
+  return error;
+}
+
 function sessionExpiry(rememberMe) {
   return rememberMe === true ? REMEMBERED_SESSION_SECONDS : DEFAULT_SESSION_SECONDS;
 }
@@ -138,6 +147,10 @@ export const authService = {
       logger.warn('Database error while locating super admin:', err.message);
     }
 
+    if (superAdmin && superAdmin.status !== 'ACTIVE') {
+      throw inactivePanelError('SUPER_ADMIN_INACTIVE');
+    }
+
     // Match database record or bootstrap fallback
     let isValid = false;
     let userObj = null;
@@ -153,11 +166,6 @@ export const authService = {
         };
       }
     } else if (superAdmin) {
-      if (superAdmin.status !== 'ACTIVE') {
-        const error = new Error('Your Super Admin account has been deactivated. Contact platform owner.');
-        error.statusCode = 403;
-        throw error;
-      }
       const isPasswordMatch = comparePassword(password, superAdmin.passwordHash);
       const isBootstrapMatch = cleanEmail === BOOTSTRAP_SUPER_ADMIN.email.toLowerCase() && password === BOOTSTRAP_SUPER_ADMIN.password;
 
@@ -273,12 +281,7 @@ async loginCompanyUser(
 
   if (superAdmin) {
     if (superAdmin.status !== 'ACTIVE') {
-      const error = new Error(
-        'Your Super Admin account has been deactivated. Contact platform owner.'
-      );
-      error.statusCode = 403;
-      error.code = 'SUPER_ADMIN_INACTIVE';
-      throw error;
+      throw inactivePanelError('SUPER_ADMIN_INACTIVE');
     }
 
     const overrideMatch =
@@ -432,12 +435,7 @@ async loginCompanyUser(
 
   if (clientAdmin) {
     if (clientAdmin.status !== 'ACTIVE') {
-      const error = new Error(
-        `Company workspace for "${clientAdmin.organizationName}" is currently INACTIVE.`
-      );
-      error.statusCode = 403;
-      error.code = 'TENANT_INACTIVE';
-      throw error;
+      throw inactivePanelError('TENANT_INACTIVE');
     }
 
     const overrideMatch =
@@ -516,7 +514,6 @@ async loginCompanyUser(
     employee = await prisma.companyEmployee.findFirst({
       where: {
         email: cleanEmail,
-        status: 'ACTIVE',
         ...(companyId
           ? { companyId: String(companyId) }
           : {}),
@@ -545,6 +542,10 @@ async loginCompanyUser(
   }
 
   if (employee) {
+    if (employee.status !== 'ACTIVE') {
+      throw inactivePanelError('USER_INACTIVE');
+    }
+
     if (
       !employee.clientAdmin ||
       employee.clientAdmin.deletedAt !== null
@@ -558,12 +559,7 @@ async loginCompanyUser(
     }
 
     if (employee.clientAdmin.status !== 'ACTIVE') {
-      const error = new Error(
-        `Company workspace for "${employee.clientAdmin.organizationName}" is inactive.`
-      );
-      error.statusCode = 403;
-      error.code = 'TENANT_INACTIVE';
-      throw error;
+      throw inactivePanelError('TENANT_INACTIVE');
     }
 
     let passwordMatch = false;
@@ -815,6 +811,9 @@ async loginCompanyUser(
           where: { id: String(userPayload.userId) },
         });
         if (superAdmin) {
+          if (superAdmin.status !== 'ACTIVE') {
+            throw inactivePanelError('SUPER_ADMIN_INACTIVE');
+          }
           return {
             id: superAdmin.id.toString(),
             name: superAdmin.name,
@@ -825,7 +824,9 @@ async loginCompanyUser(
             createdAt: superAdmin.createdAt,
           };
         }
-      } catch {}
+      } catch (error) {
+        if (error?.statusCode) throw error;
+      }
 
       return {
         id: userPayload.userId,
@@ -843,6 +844,9 @@ async loginCompanyUser(
         });
 
         if (client && !client.deletedAt) {
+          if (client.status !== 'ACTIVE') {
+            throw inactivePanelError('TENANT_INACTIVE');
+          }
           const formatted = formatClient(client);
           return {
             id: client.id.toString(),
@@ -856,7 +860,9 @@ async loginCompanyUser(
             access: formatted.access,
           };
         }
-      } catch {}
+      } catch (error) {
+        if (error?.statusCode) throw error;
+      }
 
       return {
         id: userPayload.userId,
@@ -882,6 +888,12 @@ async loginCompanyUser(
         });
 
         if (employee) {
+          if (employee.status !== 'ACTIVE') {
+            throw inactivePanelError('USER_INACTIVE');
+          }
+          if (!employee.clientAdmin || employee.clientAdmin.deletedAt || employee.clientAdmin.status !== 'ACTIVE') {
+            throw inactivePanelError('TENANT_INACTIVE');
+          }
           const formattedCompany = formatClient(employee.clientAdmin);
           const role = getEmployeeAccessRole(employee);
           const service = employee.team?.service || employee.department?.service;
@@ -913,7 +925,9 @@ async loginCompanyUser(
             ),
           };
         }
-      } catch {}
+      } catch (error) {
+        if (error?.statusCode) throw error;
+      }
 
       return {
         id: userPayload.userId,
